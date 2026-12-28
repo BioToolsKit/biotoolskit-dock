@@ -77,49 +77,14 @@ python -m pip install -e ".[test]"
 
 ### Windows Command Prompt (CMD)
 
-For a fresh Windows 10/11 x86-64 laptop, **Git is not required**. Install 64-bit Python 3.11 with Windows Package Manager, close and reopen Command Prompt, then download the source ZIP directly from GitHub and run the included setup script:
+For a fresh Windows 10/11 x86-64 laptop, run this single PowerShell command in Command Prompt. It installs Python 3.11 if needed, downloads the current source, creates the environment, installs RDKit/Meeko and the managed AutoDock Vina executable, then verifies the installation:
 
 ```bat
-winget install --id Python.Python.3.11 --exact --scope user
+powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; iex (iwr -UseBasicParsing 'https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/install_windows.ps1').Content"
 ```
 
-After installation, open a new CMD window:
+Git is not required. The installer stops with a clear message if Windows Package Manager is unavailable or if the target folder already exists.
 
-```bat
-cd /d %USERPROFILE%
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$zip=Join-Path $env:TEMP 'biotoolskit-dock-main.zip'; $dest=Join-Path $env:USERPROFILE 'biotoolskit-dock'; Invoke-WebRequest 'https://codeload.github.com/BioToolsKit/biotoolskit-dock/zip/refs/heads/main' -OutFile $zip; if (Test-Path $dest) { throw 'The folder biotoolskit-dock already exists. Rename or move it before installing.' }; Expand-Archive -LiteralPath $zip -DestinationPath $env:TEMP -Force; Move-Item (Join-Path $env:TEMP 'biotoolskit-dock-main') $dest; Remove-Item $zip -Force"
-cd /d %USERPROFILE%\biotoolskit-dock
-call setup_windows.bat
-```
-
-If you already have Git installed, cloning the repository remains supported. The ZIP method is the recommended first-time path for users on a new laptop.
-
-The setup script:
-1. Creates a Python 3.11 virtual environment if one does not already exist.
-2. Installs BioToolsKit Dock, RDKit, Meeko and chemistry dependencies.
-3. Downloads and validates the official AutoDock Vina 1.2.7 Windows executable.
-4. Runs `biotoolskit-dock check --chemistry` to verify the installation.
-When you run the script from an open Command Prompt, it leaves that window in the repository with the virtual environment activated.
-
-Vina is deliberately stored **outside the Python virtual environment**, so recreating .venv will not remove it. Its default per-user location is:
-
-```text
-%LOCALAPPDATA%\BioToolsKit\tools\AutoDock-Vina\1.2.7\vina.exe
-```
-
-This normally resolves to a folder under C:\Users\<your-user>\AppData\Local. It does not require administrator permissions. The runner automatically searches this managed location after checking the system PATH, so no environment variable needs to be configured for the default installation.
-
-### Update an existing Windows installation
-
-Close any running BioToolsKit Dock service first. Older installations do not yet contain the updater, so bootstrap it once from Command Prompt before running it:
-
-```bat
-cd /d %USERPROFILE%\biotoolskit-dock
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; New-Item -ItemType Directory -Path 'scripts' -Force | Out-Null; Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/update_windows.bat' -OutFile 'update_windows.bat'; Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/scripts/update_windows.ps1' -OutFile 'scripts\update_windows.ps1'"
-call update_windows.bat
-```
-
-The bootstrap downloads only the two updater files. The updater then downloads the latest `main` source ZIP, updates application files while preserving the existing `.venv` and `.git` folders, reinstalls the editable package and chemistry dependencies, verifies AutoDock Vina, and prints the installed CLI version. Your managed Vina installation and per-user tool files are kept outside the source update.
 
 #### Manual setup
 
