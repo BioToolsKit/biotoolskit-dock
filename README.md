@@ -80,8 +80,8 @@ python -m pip install -e ".[test]"
 For a fresh Windows 10/11 x86-64 laptop, run these two commands in Command Prompt, one per line. The first downloads the installer, and the second runs it. The installer installs Python 3.11 if needed, downloads the current source, creates the environment, installs RDKit/Meeko and AutoDock Vina, then verifies the installation:
 
 ```bat
-curl.exe -fL "https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/install_windows.ps1" -o "%TEMP%\\biotoolskit-install.ps1"
-powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\\biotoolskit-install.ps1"
+curl.exe -fL "https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/install_windows.ps1" -o "%TEMP%\biotoolskit-install.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\biotoolskit-install.ps1"
 ```
 
 Git is not required. The installer stops with a clear message if Windows Package Manager is unavailable or if the target folder already exists.
