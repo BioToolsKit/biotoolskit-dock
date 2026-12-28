@@ -6,8 +6,9 @@ $extractPath = Join-Path $env:TEMP ("biotoolskit-dock-update-" + [Guid]::NewGuid
 $sourceUrl = "https://codeload.github.com/BioToolsKit/biotoolskit-dock/zip/refs/heads/main"
 
 try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     Write-Host "Downloading the latest BioToolsKit Dock source..."
-    Invoke-WebRequest -Uri $sourceUrl -OutFile $archivePath
+    Invoke-WebRequest -UseBasicParsing -Uri $sourceUrl -OutFile $archivePath
 
     Expand-Archive -LiteralPath $archivePath -DestinationPath $extractPath -Force
     $sourceRoot = Join-Path $extractPath "biotoolskit-dock-main"
@@ -17,7 +18,22 @@ try {
 
     Write-Host "Updating application files in: $repositoryRoot"
     $robocopy = Join-Path $env:SystemRoot "System32\robocopy.exe"
-    & $robocopy $sourceRoot $repositoryRoot /E /XD (Join-Path $repositoryRoot ".venv") (Join-Path $repositoryRoot ".git") /R:2 /W:1 /NFL /NDL /NJH /NJS /NP
+    $robocopyArguments = @(
+        $sourceRoot,
+        $repositoryRoot,
+        "/E",
+        "/XD",
+        (Join-Path $repositoryRoot ".venv"),
+        (Join-Path $repositoryRoot ".git"),
+        "/R:2",
+        "/W:1",
+        "/NFL",
+        "/NDL",
+        "/NJH",
+        "/NJS",
+        "/NP"
+    )
+    & $robocopy @robocopyArguments
     if ($LASTEXITCODE -ge 8) {
         throw "Robocopy failed with exit code $LASTEXITCODE."
     }
@@ -25,7 +41,7 @@ try {
     Write-Host "Source files updated. The existing virtual environment was preserved."
 }
 catch {
-    Write-Error $_
+    Write-Host $_.Exception.Message -ForegroundColor Red
     exit 1
 }
 finally {
