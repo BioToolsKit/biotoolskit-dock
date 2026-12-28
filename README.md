@@ -114,8 +114,8 @@ This normally resolves to a folder under C:\Users\<your-user>\AppData\Local. It 
 Close any running BioToolsKit Dock service first. Older installations do not yet contain the updater, so bootstrap it once from Command Prompt before running it:
 
 ```bat
-cd /d %USERPROFILE%\\biotoolskit-dock
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; New-Item -ItemType Directory -Path 'scripts' -Force | Out-Null; Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/update_windows.bat' -OutFile 'update_windows.bat'; Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/scripts/update_windows.ps1' -OutFile 'scripts\\update_windows.ps1'"
+cd /d %USERPROFILE%\biotoolskit-dock
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; New-Item -ItemType Directory -Path 'scripts' -Force | Out-Null; Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/update_windows.bat' -OutFile 'update_windows.bat'; Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/scripts/update_windows.ps1' -OutFile 'scripts\update_windows.ps1'"
 call update_windows.bat
 ```
 
