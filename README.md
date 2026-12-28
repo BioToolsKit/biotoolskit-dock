@@ -111,14 +111,15 @@ This normally resolves to a folder under C:\Users\<your-user>\AppData\Local. It 
 
 ### Update an existing Windows installation
 
-Close any running BioToolsKit Dock service first. From Command Prompt, update the existing source folder without Git:
+Close any running BioToolsKit Dock service first. Older installations do not yet contain the updater, so bootstrap it once from Command Prompt before running it:
 
-```bat
+\`\`\`bat
 cd /d %USERPROFILE%\biotoolskit-dock
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; New-Item -ItemType Directory -Path 'scripts' -Force | Out-Null; Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/update_windows.bat' -OutFile 'update_windows.bat'; Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/BioToolsKit/BioToolsKit/biotoolskit-dock/main/scripts/update_windows.ps1' -OutFile 'scripts\update_windows.ps1'"
 call update_windows.bat
-```
+\`\`\`
 
-The updater downloads the latest `main` source ZIP, updates the tracked application files while preserving the existing `.venv` and `.git` folders, reinstalls the editable package and chemistry dependencies, verifies AutoDock Vina, and prints the installed CLI version. Your managed Vina installation and per-user tool files are kept outside the source update.
+The bootstrap downloads only the two updater files. The updater then downloads the latest \`main\` source ZIP, updates application files while preserving the existing \`.venv\` and \`.git\` folders, reinstalls the editable package and chemistry dependencies, verifies AutoDock Vina, and prints the installed CLI version. Your managed Vina installation and per-user tool files are kept outside the source update.
 
 #### Manual setup
 
