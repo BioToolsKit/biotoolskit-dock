@@ -109,6 +109,17 @@ Vina is deliberately stored **outside the Python virtual environment**, so recre
 
 This normally resolves to a folder under C:\Users\<your-user>\AppData\Local. It does not require administrator permissions. The runner automatically searches this managed location after checking the system PATH, so no environment variable needs to be configured for the default installation.
 
+### Update an existing Windows installation
+
+Close any running BioToolsKit Dock service first. From Command Prompt, update the existing source folder without Git:
+
+```bat
+cd /d %USERPROFILE%\biotoolskit-dock
+call update_windows.bat
+```
+
+The updater downloads the latest `main` source ZIP, updates the tracked application files while preserving the existing `.venv` and `.git` folders, reinstalls the editable package and chemistry dependencies, verifies AutoDock Vina, and prints the installed CLI version. Your managed Vina installation and per-user tool files are kept outside the source update.
+
 #### Manual setup
 
 If you prefer to run the commands yourself, use **Command Prompt** (the prompt looks like C:\Users\...>) and run each command on its own line:
