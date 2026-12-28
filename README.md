@@ -77,13 +77,22 @@ python -m pip install -e ".[test]"
 
 ### Windows Command Prompt (CMD)
 
-For a fresh Windows x86-64 installation, clone the repository and run the included setup script:
+For a fresh Windows 10/11 x86-64 laptop, **Git is not required**. Install 64-bit Python 3.11 with Windows Package Manager, close and reopen Command Prompt, then download the source ZIP directly from GitHub and run the included setup script:
 
 ```bat
-git clone https://github.com/BioToolsKit/biotoolskit-dock.git biotoolskit-dock
-cd /d biotoolskit-dock
+winget install --id Python.Python.3.11 --exact --scope user
+```
+
+After installation, open a new CMD window:
+
+```bat
+cd /d %USERPROFILE%
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$zip=Join-Path $env:TEMP 'biotoolskit-dock-main.zip'; $dest=Join-Path $env:USERPROFILE 'biotoolskit-dock'; Invoke-WebRequest 'https://codeload.github.com/BioToolsKit/biotoolskit-dock/zip/refs/heads/main' -OutFile $zip; if (Test-Path $dest) { throw 'The folder biotoolskit-dock already exists. Rename or move it before installing.' }; Expand-Archive -LiteralPath $zip -DestinationPath $env:TEMP -Force; Move-Item (Join-Path $env:TEMP 'biotoolskit-dock-main') $dest; Remove-Item $zip -Force"
+cd /d %USERPROFILE%\biotoolskit-dock
 call setup_windows.bat
 ```
+
+If you already have Git installed, cloning the repository remains supported. The ZIP method is the recommended first-time path for users on a new laptop.
 
 The setup script:
 1. Creates a Python 3.11 virtual environment if one does not already exist.
