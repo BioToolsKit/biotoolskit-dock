@@ -11,6 +11,7 @@ from pathlib import Path
 from . import __version__
 from .api import DEFAULT_ALLOWED_ORIGIN, serve_local_api
 from .errors import ConfigurationError, RunnerError
+from .guided_preparation import structure_tools_status
 from .p2rank import check_p2rank, install_p2rank
 from .preparation import (
     check_chemistry_dependencies,
@@ -65,6 +66,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--pocket",
         action="store_true",
         help="Also check local P2Rank and the Java/Git Bash runtime requirements.",
+    )
+    check.add_argument(
+        "--structure",
+        action="store_true",
+        help="Check PDBFixer, OpenMM and MolScrub structure-preparation tools.",
     )
 
     install_pockets = subparsers.add_parser(
@@ -208,6 +214,23 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"RDKit version: {chemistry['rdkit']}")
                 print(f"Meeko version: {chemistry['meeko']}")
                 print("Meeko receptor and ligand commands: available")
+            if args.structure:
+                structure = structure_tools_status()
+                if not structure["receptor_repair_enabled"]:
+                    raise ConfigurationError(
+                        "PDBFixer/OpenMM receptor repair tools are unavailable. "
+                        "Run setup_structure_preparation.bat (Windows) or "
+                        "setup_structure_preparation.sh (Linux/macOS), then restart Dock."
+                    )
+                if not structure["ligand_state_enumeration_enabled"]:
+                    raise ConfigurationError(
+                        "MolScrub ligand-state tools are unavailable. "
+                        "Run the structure-preparation installer, then restart Dock."
+                    )
+                print(f"PDBFixer version: {structure['pdbfixer_version']}")
+                print(f"OpenMM version: {structure['openmm_version']}")
+                print(f"MolScrub version: {structure['molscrub_version']}")
+                print("Receptor repair and ligand-state enumeration: available")
             if args.pocket:
                 pockets = check_p2rank()
                 print(f"P2Rank version: {pockets['version']}")
