@@ -56,10 +56,14 @@ def _find_git_bash() -> str | None:
     if os.name != "nt":
         return None
     candidates: list[Path] = []
-    for variable in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+    for variable in ("ProgramFiles", "ProgramFiles(x86)"):
         root = os.environ.get(variable)
         if root:
             candidates.append(Path(root) / "Git" / "bin" / "bash.exe")
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if local_app_data:
+        candidates.append(Path(local_app_data) / "Programs" / "Git" / "bin" / "bash.exe")
+        candidates.append(Path(local_app_data) / "Git" / "bin" / "bash.exe")
     found = shutil.which("bash")
     if found:
         candidates.append(Path(found))

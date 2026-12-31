@@ -148,27 +148,26 @@ export BIOTOOLSKIT_VINA_BIN="/usr/local/bin/vina"
 
 ### Linux and macOS
 
-For Linux and macOS, use Conda or Miniforge. The checked-in `environment.yml`
-creates the Python 3.11 chemistry environment; install the Vina 1.2.7 command
-from conda-forge into that same environment.
+The fresh-machine installer supports 64-bit Linux (x86_64/ARM64) and macOS
+(Intel/Apple silicon). It does not require Git or an existing Conda installation.
+When Conda is absent, it installs Miniforge into `$HOME/miniforge3`; then it
+downloads the source archive, creates the Python 3.11/OpenJDK 17 environment,
+installs AutoDock Vina 1.2.7, installs the chemistry package and creates the
+separate PDBFixer/OpenMM/MolScrub worker.
 
-Requires Git and Conda/Miniforge with shell activation configured:
+Run these commands in Bash (Linux) or Terminal (macOS):
 
 ```bash
-git clone https://github.com/BioToolsKit/biotoolskit-dock.git biotoolskit-dock
-cd "$HOME/biotoolskit-dock"
-conda env create -f environment.yml
-conda activate biotoolskit-dock
-conda install -c conda-forge "vina=1.2.7"
-python -m pip install -e .
-biotoolskit-dock --version
-biotoolskit-dock check --chemistry
+curl -fL --retry 3 "https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/install_unix.sh" -o "$HOME/biotoolskit-dock-install.sh"
+bash "$HOME/biotoolskit-dock-install.sh"
+rm -f "$HOME/biotoolskit-dock-install.sh"
 ```
 
-The conda-forge Vina package provides the command-line executable for Linux
-and macOS (Intel and Apple silicon): [Vina on conda-forge](https://anaconda.org/conda-forge/vina).
-The Windows setup script is separate because it installs and validates the
-pinned Windows executable in BioToolsKit's per-user tools directory.
+The installer uses the operating system package manager only when standard
+download utilities are missing. On Linux it supports apt, dnf/yum, zypper,
+pacman and apk; on macOS it can use Homebrew if needed. The installer verifies
+the Dock CLI, RDKit, Meeko, Vina, PDBFixer, OpenMM and MolScrub before reporting
+success.
 
 ## Start the local Dock service
 
@@ -232,28 +231,29 @@ retain the original structure before accepting any repair.
 ### Other optional runtime: P2Rank
 
 P2Rank pocket prediction is optional because it downloads an additional archive
-of about 276 MiB. Java 17 or later is provided by the standard Dock environment:
-`environment.yml` installs OpenJDK 17 for Conda users, and the Windows installer
-checks for Java 17+ and installs Microsoft OpenJDK 17 when it is missing.
-P2Rank itself is downloaded only when explicitly requested. Windows also
-requires Git for Windows / Git Bash for P2Rank execution; Git is not required
-for normal docking, structure repair or ligand preparation.
+of about 276 MiB. Java 17 or later is included in the standard Dock environment.
+P2Rank is downloaded only when explicitly requested.
 
-For Windows Command Prompt, activate the Dock virtual environment first:
+On Windows, the helper below checks Java 17+, installs Microsoft OpenJDK 17
+when missing, installs Git for Windows when Git Bash is missing, and then
+installs and verifies P2Rank. It requires Windows Package Manager (winget),
+which is provided by Microsoft App Installer.
+
+**Windows Command Prompt:**
 
 ```bat
-cd /d "%USERPROFILE%\\biotoolskit-dock"
-call .venv\\Scripts\\activate.bat
-java -version
-biotoolskit-dock install-p2rank
-biotoolskit-dock check --pocket
+cd /d "%USERPROFILE%\biotoolskit-dock"
+curl.exe -fL --retry 3 "https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/setup_p2rank_windows.ps1" -o "%TEMP%\biotoolskit-p2rank-setup.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\biotoolskit-p2rank-setup.ps1" -ProjectRoot "%USERPROFILE%\biotoolskit-dock"
+del "%TEMP%\biotoolskit-p2rank-setup.ps1"
 ```
 
-For Linux/macOS, activate the Conda environment before checking Java or
-installing P2Rank:
+**Linux/macOS:** The standard Dock environment already includes OpenJDK 17.
+Activate it before installation:
 
 ```bash
 cd "$HOME/biotoolskit-dock"
+source "$(conda info --base)/etc/profile.d/conda.sh"
 conda activate biotoolskit-dock
 java -version
 biotoolskit-dock install-p2rank
@@ -276,23 +276,9 @@ Requirements:
 - Windows: Git for Windows / Git Bash. P2Rank's official guide recommends
   running its launcher from Git Bash on Windows.
 
-Activate the correct environment before checking the Java version or installing:
-
-Windows CMD:
-```bat
-call .venv\\Scripts\\activate.bat
-java -version
-biotoolskit-dock install-p2rank
-biotoolskit-dock check --pocket
-```
-
-Linux/macOS:
-```bash
-conda activate biotoolskit-dock
-java -version
-biotoolskit-dock install-p2rank
-biotoolskit-dock check --pocket
-```
+Use the platform-specific commands in the **Other optional runtime: P2Rank**
+section above. On Windows that helper also provisions Git Bash; on Linux/macOS
+the Dock Conda environment provides Java 17.
 
 The paired API exposes local asynchronous pocket prediction for PDB and mmCIF
 structures. Choose `default` for X-ray crystal structures and `alphafold`
