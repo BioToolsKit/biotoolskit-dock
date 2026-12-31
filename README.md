@@ -242,10 +242,10 @@ which is provided by Microsoft App Installer.
 **Windows Command Prompt:**
 
 ```bat
-cd /d "%USERPROFILE%\\biotoolskit-dock"
-curl.exe -fL --retry 3 "https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/setup_p2rank_windows.ps1" -o "%TEMP%\\biotoolskit-p2rank-setup.ps1"
-powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\\biotoolskit-p2rank-setup.ps1" -ProjectRoot "%USERPROFILE%\\biotoolskit-dock"
-del "%TEMP%\\biotoolskit-p2rank-setup.ps1"
+cd /d "%USERPROFILE%\biotoolskit-dock"
+curl.exe -fL --retry 3 "https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/setup_p2rank_windows.ps1" -o "%TEMP%\biotoolskit-p2rank-setup.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\biotoolskit-p2rank-setup.ps1" -ProjectRoot "%USERPROFILE%\biotoolskit-dock"
+del "%TEMP%\biotoolskit-p2rank-setup.ps1"
 ```
 
 **Linux/macOS:** The standard Dock environment already includes OpenJDK 17.
