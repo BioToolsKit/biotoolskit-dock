@@ -94,8 +94,10 @@ If you prefer to run the commands yourself, use **Command Prompt** (the prompt l
 ```bat
 cd /d C:\Users\%USERNAME%\biotoolskit-dock
 py -0p
+winget install --id Microsoft.OpenJDK.17 --exact --accept-package-agreements --accept-source-agreements
 py -3.11 -m venv .venv
 call .venv\Scripts\activate.bat
+java -version
 python --version
 where python
 python -m pip install --upgrade pip
@@ -107,7 +109,7 @@ biotoolskit-dock check --chemistry --structure
 python -m pytest
 ```
 
-Use a registered 64-bit CPython 3.11 installation. python --version should report Python 3.11.x, and the first path from where python should point to .venv\Scripts\python.exe. Do not use the Python bundled with UCSF Chimera or another application.
+Use a registered 64-bit CPython 3.11 installation. python --version should report Python 3.11.x, and the first path from where python should point to .venv\Scripts\python.exe. Do not use the Python bundled with UCSF Chimera or another application. The Java command above installs Microsoft OpenJDK 17 for optional P2Rank support; the Windows automated installer performs the same check and installs Java only when Java 17+ is not already available.
 
 If py -0p does not list Python 3.11, install 64-bit CPython 3.11 with the Windows Python Launcher, open a new Command Prompt, and repeat the steps.
 
