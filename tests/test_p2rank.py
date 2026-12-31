@@ -166,7 +166,7 @@ def test_p2rank_251_command_uses_visualization_points_on_windows(tmp_path: Path)
 def test_managed_conda_environment_includes_java_17_for_p2rank():
     environment_file = Path(__file__).resolve().parents[1] / "environment.yml"
     environment_text = environment_file.read_text(encoding="utf-8")
-    assert "  - openjdk=17\\n" in environment_text
+    assert "  - openjdk=17\n" in environment_text
 
 
 def test_windows_first_install_provisions_and_verifies_java_17():
