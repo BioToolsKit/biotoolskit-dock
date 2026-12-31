@@ -95,10 +95,11 @@ if ($javaMajor -lt 17) {
 }
 Write-Host "Java runtime: Java $javaMajor (P2Rank prerequisite ready)." -ForegroundColor Green
 $javaCommand = Get-Command "java.exe" -ErrorAction Stop
-& $javaCommand.Source -version
+$javaVersionOutput = (& $javaCommand.Source -version 2>&1 | Out-String).Trim()
 if ($LASTEXITCODE -ne 0) {
     throw "Java 17+ was detected but the java -version verification command failed."
 }
+Write-Host $javaVersionOutput
 
 $destination = Join-Path $env:USERPROFILE "biotoolskit-dock"
 if (Test-Path $destination) {
