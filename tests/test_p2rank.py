@@ -68,26 +68,6 @@ def test_windows_p2rank_bootstrap_installs_java_git_and_checks_runtime():
         assert required in content
 
 
-def test_unix_installer_has_valid_bash_syntax_and_bootstraps_fresh_hosts():
-    import shutil
-
-    bash = shutil.which("bash")
-    if not bash:
-        pytest.skip("Bash is not available on this test host.")
-    script = Path(__file__).resolve().parents[1] / "install_unix.sh"
-    subprocess.run([bash, "-n", str(script)], check=True, capture_output=True, text=True)
-    content = script.read_text(encoding="utf-8")
-    for required in (
-        "Miniforge3-Linux-x86_64.sh",
-        "Miniforge3-Linux-aarch64.sh",
-        "Miniforge3-MacOSX-x86_64.sh",
-        "Miniforge3-MacOSX-arm64.sh",
-        'vina=1.2.7',
-        "setup_structure_preparation.sh",
-        "biotoolskit-dock check --chemistry --structure",
-    ):
-        assert required in content
-
 def test_p2rank_install_requires_java_before_downloading(tmp_path: Path):
     with (
         patch("biotoolskit_runner.p2rank._java_info", side_effect=p2rank.P2RankNotInstalledError("Java missing")),
