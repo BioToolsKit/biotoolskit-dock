@@ -18,6 +18,42 @@ def test_p2rank_version_is_pinned_to_stable_release():
     assert p2rank.P2RANK_ASSET_URL.startswith("https://github.com/rdk/p2rank/releases/download/2.5.1/")
 
 
+
+def test_find_git_bash_detects_winget_user_install(tmp_path: Path):
+    local_app_data = tmp_path
+    bash = local_app_data / "Programs" / "Git" / "bin" / "bash.exe"
+    bash.parent.mkdir(parents=True)
+    bash.write_text("", encoding="ascii")
+    fake_os = SimpleNamespace(name="nt", environ={"LOCALAPPDATA": str(local_app_data)})
+
+    with (
+        patch.object(p2rank, "os", fake_os),
+        patch("biotoolskit_runner.p2rank.shutil.which", return_value=None),
+    ):
+        assert p2rank._find_git_bash() == str(bash.resolve())
+
+
+def test_unix_installer_has_valid_bash_syntax_and_bootstraps_fresh_hosts():
+    import shutil
+
+    bash = shutil.which("bash")
+    if not bash:
+        pytest.skip("Bash is not available on this test host.")
+    script = Path(__file__).resolve().parents[1] / "install_unix.sh"
+    subprocess.run([bash, "-n", str(script)], check=True, capture_output=True, text=True)
+    content = script.read_text(encoding="utf-8")
+    for required in (
+        "Miniforge3-Linux-x86_64.sh",
+        "Miniforge3-Linux-aarch64.sh",
+        "Miniforge3-MacOSX-x86_64.sh",
+        "Miniforge3-MacOSX-arm64.sh",
+        'vina=1.2.7',
+        "setup_structure_preparation.sh",
+        "biotoolskit-dock check --chemistry --structure",
+    ):
+        assert required in content
+
+
 def test_p2rank_install_requires_java_before_downloading(tmp_path: Path):
     with (
         patch("biotoolskit_runner.p2rank._java_info", side_effect=p2rank.P2RankNotInstalledError("Java missing")),
