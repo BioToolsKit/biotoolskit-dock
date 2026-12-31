@@ -41,8 +41,16 @@ echo Installing the official AutoDock Vina Windows executable...
 biotoolskit-dock install-vina
 if errorlevel 1 exit /b 1
 
-echo Verifying BioToolsKit, RDKit, Meeko and Vina...
-biotoolskit-dock check --chemistry
+echo Installing optional structure-repair and ligand-state tools...
+call setup_structure_preparation.bat
+if errorlevel 1 (
+    echo ERROR: PDBFixer/OpenMM/MolScrub installation failed.
+    echo The core Dock installation is present, but structure repair will remain unavailable.
+    exit /b 1
+)
+
+echo Verifying BioToolsKit, RDKit, Meeko, Vina and structure-preparation tools...
+biotoolskit-dock check --chemistry --structure
 if errorlevel 1 exit /b 1
 
 echo.

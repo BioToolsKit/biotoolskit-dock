@@ -110,3 +110,38 @@ def test_cli_version_matches_installed_distribution_metadata(capsys):
 
     assert exit_info.value.code == 0
     assert capsys.readouterr().out.strip() == f"BioToolsKit Dock {package_version}"
+
+
+def test_check_cli_accepts_structure_tools_flag():
+    args = build_parser().parse_args(["check", "--chemistry", "--structure"])
+    assert args.command == "check"
+    assert args.chemistry is True
+    assert args.structure is True
+
+
+def test_check_cli_reports_structure_preparation_tools(monkeypatch, capsys):
+    from biotoolskit_runner import cli
+
+    monkeypatch.setattr(cli, "resolve_vina_binary", lambda value: "vina")
+    monkeypatch.setattr(cli, "get_vina_version", lambda value: "1.2.7")
+    monkeypatch.setattr(
+        cli, "check_chemistry_dependencies",
+        lambda: {"rdkit": "2025.03.1", "meeko": "0.9.0"},
+    )
+    monkeypatch.setattr(
+        cli, "structure_tools_status",
+        lambda: {
+            "receptor_repair_enabled": True,
+            "ligand_state_enumeration_enabled": True,
+            "pdbfixer_version": "1.12.0",
+            "openmm_version": "8.6.1",
+            "molscrub_version": "0.3.2",
+        },
+    )
+
+    assert cli.main(["check", "--chemistry", "--structure"]) == 0
+    output = capsys.readouterr().out
+    assert "PDBFixer version: 1.12.0" in output
+    assert "OpenMM version: 8.6.1" in output
+    assert "MolScrub version: 0.3.2" in output
+    assert "Receptor repair and ligand-state enumeration: available" in output

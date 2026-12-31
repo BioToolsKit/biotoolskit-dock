@@ -77,7 +77,7 @@ python -m pip install -e ".[test]"
 
 ### Windows Command Prompt (CMD)
 
-For a fresh Windows 10/11 x86-64 laptop, run these two commands in Command Prompt, one per line. The first downloads the installer, and the second runs it. The installer installs Python 3.11 if needed, downloads the current source, creates the environment, installs RDKit/Meeko and AutoDock Vina, then verifies the installation:
+For a fresh Windows 10/11 x86-64 laptop, run these two commands in Command Prompt, one per line. The first downloads the installer, and the second runs it. The installer installs Python 3.11 if needed, downloads the current source, creates the main environment, installs RDKit/Meeko and AutoDock Vina, then creates an isolated structure-tools environment with PDBFixer, OpenMM and MolScrub. It finishes by checking both core chemistry and structure-repair capabilities:
 
 ```bat
 curl.exe -fL "https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/install_windows.ps1" -o "%TEMP%\biotoolskit-install.ps1"
@@ -101,7 +101,8 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[chemistry,test]"
 biotoolskit-dock install-vina
 set "BIOTOOLSKIT_VINA_BIN="
-biotoolskit-dock check --chemistry
+call setup_structure_preparation.bat
+biotoolskit-dock check --chemistry --structure
 python -m pytest
 ```
 
@@ -202,7 +203,43 @@ biotoolskit-dock check --chemistry
 ```
 
 The check confirms that Vina, RDKit and the Meeko receptor/ligand preparation
-commands can be found.
+commands can be found. Add `--structure` to verify the isolated PDBFixer,
+OpenMM and MolScrub worker used by guided receptor repair and ligand-state
+enumeration.
+
+### Guided structure-repair tools
+
+The Windows first-time installer now runs `setup_structure_preparation.bat`
+automatically. It creates a separate per-user Python environment for PDBFixer,
+OpenMM and MolScrub, leaving the main Dock environment isolated. On Linux/macOS,
+run `./setup_structure_preparation.sh` once from the repository directory.
+Restart the Dock service after installing these tools so it reloads the worker
+configuration.
+
+Verify the tools with:
+
+```bash
+biotoolskit-dock check --structure
+```
+
+PDBFixer/OpenMM can identify missing atoms and model missing loops, but modeled
+coordinates are not experimental observations. Review the repair report and
+retain the original structure before accepting any repair.
+
+### Other optional runtime: P2Rank
+
+P2Rank pocket prediction is a separate, optional installation because it
+downloads an additional archive of about 276 MiB and requires Java 17 or later.
+On Windows it also requires Git Bash (provided by Git for Windows). Install
+those prerequisites only when pocket prediction is needed, then run:
+
+```cmd
+biotoolskit-dock install-p2rank
+biotoolskit-dock check --pocket
+```
+
+The core installer does not install Java, Git for Windows or P2Rank, and Git is
+not required for normal docking, structure repair or ligand preparation.
 
 
 
