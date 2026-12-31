@@ -57,6 +57,7 @@ existing scripts. The GitHub repository path remains
 - Python 3.10 or newer.
 - Meeko 0.9.0 and RDKit for structure preparation. Meeko includes the PDB/mmCIF parsers used by its ProDy input mode; a separate ProDy installation is not required.
 - AutoDock Vina command-line executable for docking.
+- Java 17 or later for optional P2Rank pocket prediction. The conda-forge environment installs OpenJDK 17; the Windows installer checks for Java 17+ and installs Microsoft OpenJDK 17 when needed.
 - Windows, Linux or macOS.
 
 Meeko's documentation recommends conda-forge/micromamba for a coordinated
@@ -77,7 +78,7 @@ python -m pip install -e ".[test]"
 
 ### Windows Command Prompt (CMD)
 
-For a fresh Windows 10/11 x86-64 laptop, run these two commands in Command Prompt, one per line. The first downloads the installer, and the second runs it. The installer installs Python 3.11 if needed, downloads the current source, creates the main environment, installs RDKit/Meeko and AutoDock Vina, then creates an isolated structure-tools environment with PDBFixer, OpenMM and MolScrub. It finishes by checking both core chemistry and structure-repair capabilities:
+For a fresh Windows 10/11 x86-64 laptop, run these two commands in Command Prompt, one per line. The first downloads the installer, and the second runs it. The installer installs Python 3.11 and Java 17 or later when needed, downloads the current source, creates the main environment, installs RDKit/Meeko and AutoDock Vina, then creates an isolated structure-tools environment with PDBFixer, OpenMM and MolScrub. It finishes by checking core chemistry and structure-repair capabilities. Java is ready for optional P2Rank; the P2Rank archive itself is not downloaded during core setup:
 
 ```bat
 curl.exe -fL "https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/install_windows.ps1" -o "%TEMP%\biotoolskit-install.ps1"
@@ -93,8 +94,10 @@ If you prefer to run the commands yourself, use **Command Prompt** (the prompt l
 ```bat
 cd /d C:\Users\%USERNAME%\biotoolskit-dock
 py -0p
+winget install --id Microsoft.OpenJDK.17 --exact --accept-package-agreements --accept-source-agreements
 py -3.11 -m venv .venv
 call .venv\Scripts\activate.bat
+java -version
 python --version
 where python
 python -m pip install --upgrade pip
@@ -106,7 +109,7 @@ biotoolskit-dock check --chemistry --structure
 python -m pytest
 ```
 
-Use a registered 64-bit CPython 3.11 installation. python --version should report Python 3.11.x, and the first path from where python should point to .venv\Scripts\python.exe. Do not use the Python bundled with UCSF Chimera or another application.
+Use a registered 64-bit CPython 3.11 installation. python --version should report Python 3.11.x, and the first path from where python should point to .venv\Scripts\python.exe. Do not use the Python bundled with UCSF Chimera or another application. The Java command above installs Microsoft OpenJDK 17 for optional P2Rank support; the Windows automated installer performs the same check and installs Java only when Java 17+ is not already available.
 
 If py -0p does not list Python 3.11, install 64-bit CPython 3.11 with the Windows Python Launcher, open a new Command Prompt, and repeat the steps.
 
@@ -228,18 +231,34 @@ retain the original structure before accepting any repair.
 
 ### Other optional runtime: P2Rank
 
-P2Rank pocket prediction is a separate, optional installation because it
-downloads an additional archive of about 276 MiB and requires Java 17 or later.
-On Windows it also requires Git Bash (provided by Git for Windows). Install
-those prerequisites only when pocket prediction is needed, then run:
+P2Rank pocket prediction is optional because it downloads an additional archive
+of about 276 MiB. Java 17 or later is provided by the standard Dock environment:
+`environment.yml` installs OpenJDK 17 for Conda users, and the Windows installer
+checks for Java 17+ and installs Microsoft OpenJDK 17 when it is missing.
+P2Rank itself is downloaded only when explicitly requested. Windows also
+requires Git for Windows / Git Bash for P2Rank execution; Git is not required
+for normal docking, structure repair or ligand preparation.
 
-```cmd
+For Windows Command Prompt, activate the Dock virtual environment first:
+
+```bat
+cd /d "%USERPROFILE%\\biotoolskit-dock"
+call .venv\\Scripts\\activate.bat
+java -version
 biotoolskit-dock install-p2rank
 biotoolskit-dock check --pocket
 ```
 
-The core installer does not install Java, Git for Windows or P2Rank, and Git is
-not required for normal docking, structure repair or ligand preparation.
+For Linux/macOS, activate the Conda environment before checking Java or
+installing P2Rank:
+
+```bash
+cd "$HOME/biotoolskit-dock"
+conda activate biotoolskit-dock
+java -version
+biotoolskit-dock install-p2rank
+biotoolskit-dock check --pocket
+```
 
 
 
@@ -251,12 +270,26 @@ user explicitly runs `biotoolskit-dock install-p2rank`; it is not downloaded
 during the normal Dock setup.
 
 Requirements:
-- Java 17 or later on PATH.
+- Java 17 or later available on PATH. It is installed in the Conda environment
+  by `environment.yml`; the Windows first-time installer provisions it with
+  Microsoft OpenJDK 17 when needed.
 - Windows: Git for Windows / Git Bash. P2Rank's official guide recommends
   running its launcher from Git Bash on Windows.
 
-Install and check:
-```cmd
+Activate the correct environment before checking the Java version or installing:
+
+Windows CMD:
+```bat
+call .venv\\Scripts\\activate.bat
+java -version
+biotoolskit-dock install-p2rank
+biotoolskit-dock check --pocket
+```
+
+Linux/macOS:
+```bash
+conda activate biotoolskit-dock
+java -version
 biotoolskit-dock install-p2rank
 biotoolskit-dock check --pocket
 ```

@@ -13,6 +13,27 @@ function Test-Python311 {
     return ($LASTEXITCODE -eq 0)
 }
 
+function Get-JavaMajorVersion {
+    $java = Get-Command "java.exe" -ErrorAction SilentlyContinue
+    if (-not $java) {
+        return 0
+    }
+
+    $output = (& $java.Source -version 2>&1 | Out-String)
+    $javaExitCode = $LASTEXITCODE
+    if ($javaExitCode -ne 0) {
+        return 0
+    }
+
+    $match = [regex]::Match($output, '(?im)(?:version\s+"|openjdk\s+)(\d+)')
+    if (-not $match.Success) {
+        return 0
+    }
+
+    return [int]$match.Groups[1].Value
+}
+
+
 Write-Host "BioToolsKit Dock - Windows installer" -ForegroundColor Green
 
 if (-not (Test-Python311)) {
@@ -44,6 +65,41 @@ if ((Test-Path $launcherDirectory) -and
 if (-not (Test-Python311)) {
     throw "Python 3.11 was installed, but the Python Launcher could not find it. Restart Windows once and run this installer again."
 }
+
+# P2Rank is optional, but its Java runtime is included in the first Dock setup
+# so the optional pocket-prediction add-on can be installed without a second
+# system prerequisite. The 276 MiB P2Rank archive is still downloaded only
+# when the user explicitly runs biotoolskit-dock install-p2rank.
+$javaMajor = Get-JavaMajorVersion
+if ($javaMajor -lt 17) {
+    $winget = Get-Command "winget.exe" -ErrorAction SilentlyContinue
+    if (-not $winget) {
+        throw "P2Rank requires Java 17 or later. Install Microsoft OpenJDK 17 with winget (winget install --id Microsoft.OpenJDK.17 --exact), then run this installer again."
+    }
+
+    Write-Host "Installing Microsoft OpenJDK 17 for P2Rank compatibility..."
+    & $winget.Source install --id Microsoft.OpenJDK.17 --exact --accept-package-agreements --accept-source-agreements --silent
+    if ($LASTEXITCODE -ne 0) {
+        throw "Microsoft OpenJDK 17 installation failed with winget exit code $LASTEXITCODE."
+    }
+
+    # Make the newly installed Java runtime visible to the setup process.
+    $machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
+    $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+    $env:Path = @($machinePath, $userPath) -join ";"
+    $javaMajor = Get-JavaMajorVersion
+}
+
+if ($javaMajor -lt 17) {
+    throw "Java 17 or later was not detected after installation. Open a new terminal, confirm java -version, and rerun this installer."
+}
+Write-Host "Java runtime: Java $javaMajor (P2Rank prerequisite ready)." -ForegroundColor Green
+$javaCommand = Get-Command "java.exe" -ErrorAction Stop
+$javaVersionOutput = (& $javaCommand.Source -version 2>&1 | Out-String).Trim()
+if ($LASTEXITCODE -ne 0) {
+    throw "Java 17+ was detected but the java -version verification command failed."
+}
+Write-Host $javaVersionOutput
 
 $destination = Join-Path $env:USERPROFILE "biotoolskit-dock"
 if (Test-Path $destination) {
