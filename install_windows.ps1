@@ -94,6 +94,11 @@ if ($javaMajor -lt 17) {
     throw "Java 17 or later was not detected after installation. Open a new terminal, confirm java -version, and rerun this installer."
 }
 Write-Host "Java runtime: Java $javaMajor (P2Rank prerequisite ready)." -ForegroundColor Green
+$javaCommand = Get-Command "java.exe" -ErrorAction Stop
+& $javaCommand.Source -version
+if ($LASTEXITCODE -ne 0) {
+    throw "Java 17+ was detected but the java -version verification command failed."
+}
 
 $destination = Join-Path $env:USERPROFILE "biotoolskit-dock"
 if (Test-Path $destination) {
