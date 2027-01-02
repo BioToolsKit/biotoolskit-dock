@@ -236,9 +236,9 @@ of about 276 MiB. Java 17 or later is included in the standard Dock environment.
 P2Rank is downloaded only when explicitly requested.
 
 On Windows, the helper below checks Java 17+, installs Microsoft OpenJDK 17
-when missing, installs Git for Windows when Git Bash is missing, and then
-installs and verifies P2Rank. It requires Windows Package Manager (winget),
-which is provided by Microsoft App Installer.
+when missing, and then installs and verifies P2Rank using a direct Java
+classpath invocation. Git for Windows/Git Bash is not required. It requires
+Windows Package Manager (winget), which is provided by Microsoft App Installer.
 
 **Windows Command Prompt:**
 
@@ -271,11 +271,12 @@ Requirements:
 - Java 17 or later available on PATH. It is installed in the Conda environment
   by `environment.yml`; the Windows first-time installer provisions it with
   Microsoft OpenJDK 17 when needed.
-- Windows: Git for Windows / Git Bash. P2Rank's official guide recommends
-  running its launcher from Git Bash on Windows.
+- Windows: Microsoft OpenJDK 17 or later. BioToolsKit Dock launches the
+  bundled P2Rank JAR directly with the correct Windows classpath separator;
+  Git Bash is not required.
 
 Use the platform-specific commands in the **Other optional runtime: P2Rank**
-section above. On Windows that helper also provisions Git Bash; on Linux/macOS
+section above. On Windows that helper provisions Java when missing; on Linux/macOS
 the Dock Conda environment provides Java 17.
 
 The paired API exposes local asynchronous pocket prediction for PDB and mmCIF
