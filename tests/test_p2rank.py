@@ -55,15 +55,13 @@ def test_unix_installer_has_valid_bash_syntax_and_bootstraps_fresh_hosts():
 
 
 
-def test_windows_p2rank_bootstrap_installs_java_git_and_checks_runtime():
+def test_windows_p2rank_bootstrap_installs_java_without_git_bash():
     script = Path(__file__).resolve().parents[1] / "setup_p2rank_windows.ps1"
     content = script.read_text(encoding="utf-8")
     for required in (
         "Microsoft.OpenJDK.17",
-        "Git.Git",
         "install-p2rank",
         "check --pocket",
-        "cygpath.exe",
     ):
         assert required in content
 
@@ -78,20 +76,63 @@ def test_p2rank_install_requires_java_before_downloading(tmp_path: Path):
     release.assert_not_called()
 
 
-def test_installed_p2rank_requires_version_marker_and_java(tmp_path: Path):
-    (tmp_path / "prank").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-    (tmp_path / ".biotoolskit-p2rank-version").write_text("2.5.1\n", encoding="utf-8")
+def _make_fake_p2rank_runtime(root: Path) -> None:
+    (root / "prank").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    (root / "bin").mkdir(parents=True, exist_ok=True)
+    (root / "bin" / "p2rank.jar").write_bytes(b"fake-jar")
+    lib = root / "bin" / "lib"
+    lib.mkdir(parents=True, exist_ok=True)
+    (lib / "dependency.jar").write_bytes(b"fake-dependency")
+    (root / ".biotoolskit-p2rank-version").write_text("2.5.1\n", encoding="utf-8")
+
+
+def test_installed_p2rank_requires_complete_bundle_java_and_successful_startup(tmp_path: Path):
+    _make_fake_p2rank_runtime(tmp_path)
+    smoke = subprocess.CompletedProcess(["java"], 0, "P2Rank 2.5.1\n", "")
     with (
         patch("biotoolskit_runner.p2rank._java_info", return_value=(21, "java version 21")),
-        patch("biotoolskit_runner.p2rank._find_git_bash", return_value=None),
+        patch("biotoolskit_runner.p2rank._run_p2rank", return_value=smoke) as run,
     ):
-        if p2rank.os.name == "nt":
-            with pytest.raises(p2rank.P2RankNotInstalledError, match="Git Bash"):
-                p2rank.check_p2rank(tmp_path)
-        else:
-            status = p2rank.check_p2rank(tmp_path)
-            assert status["version"] == "2.5.1"
-            assert status["java_major"] == 21
+        status = p2rank.check_p2rank(tmp_path)
+    assert status["version"] == "2.5.1"
+    assert status["java_major"] == 21
+    assert status["java_startup_verified"] is True
+    run.assert_called_once_with(tmp_path.resolve(), ["-v"], timeout_seconds=45)
+
+
+def test_p2rank_check_rejects_bundle_missing_application_jar(tmp_path: Path):
+    (tmp_path / "prank").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    (tmp_path / ".biotoolskit-p2rank-version").write_text("2.5.1\n", encoding="utf-8")
+    with patch("biotoolskit_runner.p2rank._java_info", return_value=(21, "java version 21")):
+        with pytest.raises(p2rank.P2RankNotInstalledError, match="p2rank.jar"):
+            p2rank.check_p2rank(tmp_path)
+
+
+def test_p2rank_check_reports_main_class_startup_failure(tmp_path: Path):
+    _make_fake_p2rank_runtime(tmp_path)
+    smoke = subprocess.CompletedProcess(
+        ["java"], 1, "", "Could not find or load main class cz.siret.prank.program.Main"
+    )
+    with (
+        patch("biotoolskit_runner.p2rank._java_info", return_value=(21, "java version 21")),
+        patch("biotoolskit_runner.p2rank._run_p2rank", return_value=smoke),
+    ):
+        with pytest.raises(p2rank.P2RankNotInstalledError, match="startup check failed"):
+            p2rank.check_p2rank(tmp_path)
+
+
+def test_p2rank_java_classpath_uses_platform_separator(tmp_path: Path):
+    _make_fake_p2rank_runtime(tmp_path)
+    with (
+        patch.object(p2rank, "os", SimpleNamespace(name="nt")),
+        patch("biotoolskit_runner.p2rank.shutil.which", return_value="C:/Java/bin/java.exe"),
+    ):
+        command = p2rank._p2rank_java_command(tmp_path, ["-v"])
+    classpath = command[command.index("-cp") + 1]
+    assert ";" in classpath
+    assert "p2rank.jar" in classpath
+    assert "lib" in classpath and classpath.endswith("*")
+    assert command[-1] == "-v"
 
 
 def test_p2rank_capability_returns_install_guidance_when_missing(monkeypatch):
@@ -151,6 +192,7 @@ def test_p2rank_sas_points_conversion_rejects_files_without_ranked_points(tmp_pa
 def test_p2rank_251_command_uses_visualization_points_on_posix(tmp_path: Path):
     root = tmp_path / "p2rank"
     root.mkdir()
+    _make_fake_p2rank_runtime(root)
     source = tmp_path / "protein.pdb"
     source.write_text("ATOM test\n", encoding="ascii")
     output = tmp_path / "output"
@@ -165,11 +207,16 @@ def test_p2rank_251_command_uses_visualization_points_on_posix(tmp_path: Path):
         patch.object(p2rank, "os", SimpleNamespace(name="posix")),
         patch("biotoolskit_runner.p2rank._installed_root", return_value=root),
         patch("biotoolskit_runner.p2rank._java_info", return_value=(21, "java version 21")),
+        patch("biotoolskit_runner.p2rank.shutil.which", return_value="/usr/bin/java"),
         patch("biotoolskit_runner.p2rank.subprocess.run", side_effect=fake_run),
     ):
         prediction, points, _ = p2rank.run_p2rank_prediction(source, output, max_pockets=8)
 
     command = captured["command"]
+    classpath = command[command.index("-cp") + 1]
+    assert ":" in classpath
+    assert "p2rank.jar" in classpath
+    assert "lib" in classpath and classpath.endswith("*")
     assert "-export_points" not in command
     assert "-export_points_format" not in command
     assert "-pred_max_pockets" not in command
@@ -185,6 +232,7 @@ def test_p2rank_251_command_uses_visualization_points_on_posix(tmp_path: Path):
 def test_p2rank_251_command_uses_visualization_points_on_windows(tmp_path: Path):
     root = tmp_path / "p2rank"
     root.mkdir()
+    _make_fake_p2rank_runtime(root)
     source = tmp_path / "protein.pdb"
     source.write_text("ATOM test\n", encoding="ascii")
     output = tmp_path / "output"
@@ -197,20 +245,24 @@ def test_p2rank_251_command_uses_visualization_points_on_windows(tmp_path: Path)
         patch.object(p2rank, "os", SimpleNamespace(name="nt")),
         patch("biotoolskit_runner.p2rank._installed_root", return_value=root),
         patch("biotoolskit_runner.p2rank._java_info", return_value=(21, "java version 21")),
-        patch("biotoolskit_runner.p2rank._find_git_bash", return_value="C:/Git/bin/bash.exe"),
-        patch("biotoolskit_runner.p2rank._find_cygpath", return_value="C:/Git/bin/cygpath.exe"),
-        patch("biotoolskit_runner.p2rank._to_git_bash_path", side_effect=["/c/p2rank", "/c/protein.pdb", "/c/output"]),
+        patch("biotoolskit_runner.p2rank.shutil.which", return_value="C:/Java/bin/java.exe"),
         patch("biotoolskit_runner.p2rank.subprocess.run", side_effect=fake_run) as run,
     ):
         prediction, points, _ = p2rank.run_p2rank_prediction(source, output, max_pockets=8)
 
     command = run.call_args.args[0]
-    script = command[2]
-    assert "export_points" not in script
-    assert "pred_max_pockets" not in script
-    assert "-visualizations 1" in script
+    classpath = command[command.index("-cp") + 1]
+    assert ";" in classpath
+    assert "p2rank.jar" in classpath
+    assert "lib" in classpath and classpath.endswith("*")
+    assert command[0] == "C:/Java/bin/java.exe"
+    assert "cz.siret.prank.program.Main" in command
+    assert "-export_points" not in command
+    assert "-pred_max_pockets" not in command
+    assert command[command.index("-visualizations") + 1] == "1"
     assert prediction.is_file()
     assert points.is_file()
+
 
 
 def test_managed_conda_environment_includes_java_17_for_p2rank():
