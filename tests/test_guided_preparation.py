@@ -196,6 +196,26 @@ def test_structure_tools_status_preserves_external_worker_probe_failure(tmp_path
     assert "ModuleNotFoundError" in status["worker_probe_error"]
 
 
+def test_worker_python_falls_back_to_default_config_when_xdg_var_changes(tmp_path: Path):
+    from biotoolskit_runner import guided_preparation
+
+    config_home = tmp_path / "old-xdg"
+    default_config = tmp_path / "home" / ".config" / "biotoolskit-dock" / "structure-tools.json"
+    worker = tmp_path / "worker-env" / "bin" / "python"
+    worker.parent.mkdir(parents=True)
+    worker.write_text("", encoding="utf-8")
+    default_config.parent.mkdir(parents=True)
+    default_config.write_text(json.dumps({"python_executable": str(worker)}), encoding="utf-8")
+    fake_os = SimpleNamespace(
+        name="posix",
+        environ={"XDG_CONFIG_HOME": str(config_home)},
+    )
+    with patch.object(guided_preparation, "os", fake_os), patch.object(
+        guided_preparation.Path, "home", return_value=tmp_path / "home"
+    ):
+        assert guided_preparation._worker_python() == str(worker.resolve())
+
+
 def test_receptor_repair_preview_reports_missing_optional_tools_without_mutating_input():
     source = (
         "ATOM      1  CA  ALA A   1       1.000   2.000   3.000  1.00 20.00           C\n"
