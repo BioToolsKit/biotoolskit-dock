@@ -78,7 +78,7 @@ python -m pip install -e ".[test]"
 
 ### Windows Command Prompt (CMD)
 
-For a fresh Windows 10/11 x86-64 laptop, run these two commands in Command Prompt, one per line. The first downloads the installer, and the second runs it. The installer installs Python 3.11 and Java 17 or later when needed, downloads the current source, creates the main environment, installs RDKit/Meeko and AutoDock Vina, then creates an isolated structure-tools environment with PDBFixer, OpenMM and MolScrub. It finishes by checking core chemistry and structure-repair capabilities. Java is ready for optional P2Rank; the P2Rank archive itself is not downloaded during core setup:
+For a fresh Windows 10/11 x86-64 laptop, run this command in Command Prompt. The installer installs Python 3.11 and Java 17 or later when needed, downloads the current source, creates the main environment, installs RDKit/Meeko and AutoDock Vina, creates and validates an isolated structure-tools environment with PDBFixer, OpenMM and MolScrub, then downloads and verifies P2Rank 2.5.1. The first-time setup checks all capabilities before reporting success. P2Rank adds an approximately 276 MiB download:
 
 ```bat
 curl.exe -fL --retry 3 "https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/install_windows.ps1" -o "%TEMP%\biotoolskit-install.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\biotoolskit-install.ps1"
@@ -152,9 +152,11 @@ export BIOTOOLSKIT_VINA_BIN="/usr/local/bin/vina"
 The fresh-machine installer supports 64-bit Linux (x86_64/ARM64) and macOS
 (Intel/Apple silicon). It does not require Git or an existing Conda installation.
 When Conda is absent, it installs Miniforge into `$HOME/miniforge3`; then it
-downloads the source archive, creates the Python 3.11/OpenJDK 17 environment,
-installs AutoDock Vina 1.2.7, installs the chemistry package and creates the
-separate PDBFixer/OpenMM/MolScrub worker.
+downloads the source archive and creates one Python 3.11/OpenJDK 17 environment
+that includes AutoDock Vina 1.2.7 in the initial Conda solve. It installs the
+chemistry package, creates and validates the isolated PDBFixer/OpenMM/MolScrub
+worker, then downloads and verifies P2Rank 2.5.1. P2Rank adds an approximately
+276 MiB download; no separate optional-tool copy/paste step is required.
 
 Run these commands in Bash (Linux) or Terminal (macOS):
 
@@ -167,8 +169,8 @@ rm -f "$HOME/biotoolskit-dock-install.sh"
 The installer uses the operating system package manager only when standard
 download utilities are missing. On Linux it supports apt, dnf/yum, zypper,
 pacman and apk; on macOS it can use Homebrew if needed. The installer verifies
-the Dock CLI, RDKit, Meeko, Vina, PDBFixer, OpenMM and MolScrub before reporting
-success.
+the Dock CLI, RDKit, Meeko, Vina, PDBFixer, OpenMM, MolScrub and P2Rank before
+reporting success.
 
 ## Start the local Dock service
 
@@ -229,36 +231,43 @@ PDBFixer/OpenMM can identify missing atoms and model missing loops, but modeled
 coordinates are not experimental observations. Review the repair report and
 retain the original structure before accepting any repair.
 
-### Other optional runtime: P2Rank
+### P2Rank pocket prediction
 
-P2Rank pocket prediction is optional because it downloads an additional archive
-of about 276 MiB. Java 17 or later is included in the standard Dock environment.
-P2Rank is downloaded only when explicitly requested.
+P2Rank 2.5.1 is now installed and verified automatically during the first-time
+Windows, Linux and macOS setup. It downloads an additional archive of about
+276 MiB. The normal first-time installer performs the Java check, installs the
+P2Rank bundle, runs its JVM startup test and includes P2Rank in the final
+capability check. Do not run the older separate P2Rank setup block after a
+successful first-time install.
 
-On Windows, the helper below checks Java 17+, installs Microsoft OpenJDK 17
-when missing, and then installs and verifies P2Rank using a direct Java
-classpath invocation. Git for Windows/Git Bash is not required. It requires
-Windows Package Manager (winget), which is provided by Microsoft App Installer.
+**Repair or update an existing Windows installation**
 
-**Windows Command Prompt:**
+Run the existing update command from the Dock project folder in Command
+Prompt. The updater refreshes the application, reruns setup and checks
+structure preparation and P2Rank:
 
 ```bat
-cd /d "%USERPROFILE%\biotoolskit-dock" && curl.exe -fL --retry 3 "https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/setup_p2rank_windows.ps1" -o "%TEMP%\biotoolskit-p2rank-setup.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\biotoolskit-p2rank-setup.ps1" -ProjectRoot "%USERPROFILE%\biotoolskit-dock"
+cd /d "%USERPROFILE%\biotoolskit-dock"
+update_windows.bat
 ```
 
-**Linux/macOS:** The standard Dock environment already includes OpenJDK 17.
-Activate it before installation:
+**Repair or update an existing Linux/macOS installation**
+
+Run the following commands in Bash or Terminal. This reuses the existing
+Conda installation and environment, re-registers the isolated worker,
+installs or repairs P2Rank, then checks every capability:
 
 ```bash
 cd "$HOME/biotoolskit-dock"
-source "$(conda info --base)/etc/profile.d/conda.sh"
-conda activate biotoolskit-dock
-java -version
-biotoolskit-dock install-p2rank
-biotoolskit-dock check --pocket
+curl -fL --retry 3 "https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/update_unix.sh" -o "$HOME/biotoolskit-dock-update.sh"
+bash "$HOME/biotoolskit-dock-update.sh"
+rm -f "$HOME/biotoolskit-dock-update.sh"
 ```
 
-
+For a manual Conda/pip installation that does not use the platform installer,
+activate the same environment used by the Dock service and run
+`biotoolskit-dock install-p2rank --timeout 300`, followed by
+`biotoolskit-dock check --pocket`.
 
 ## Local pocket prediction with P2Rank
 

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import json
+import subprocess
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -113,6 +116,104 @@ def test_structure_tools_status_avoids_subprocess_for_current_interpreter(monkey
 
     run.assert_not_called()
     assert status["worker_python"] == sys.executable
+
+
+def test_worker_python_reads_xdg_config_home_registration(tmp_path: Path):
+    from biotoolskit_runner import guided_preparation
+
+    config_home = tmp_path / "xdg-config"
+    config_file = config_home / "biotoolskit-dock" / "structure-tools.json"
+    worker = tmp_path / "worker-env" / "bin" / "python"
+    worker.parent.mkdir(parents=True)
+    worker.write_text("", encoding="utf-8")
+    config_file.parent.mkdir(parents=True)
+    config_file.write_text(
+        json.dumps({"python_executable": str(worker)}),
+        encoding="utf-8",
+    )
+    fake_os = SimpleNamespace(
+        name="posix",
+        environ={"XDG_CONFIG_HOME": str(config_home)},
+    )
+
+    with patch.object(guided_preparation, "os", fake_os):
+        assert guided_preparation._worker_python() == str(worker.resolve())
+        assert guided_preparation._structure_tools_config_path() == config_file
+
+
+def test_structure_tools_status_uses_distribution_metadata_for_external_worker(tmp_path: Path):
+    from biotoolskit_runner import guided_preparation
+
+    worker = tmp_path / "worker-env" / "bin" / "python"
+    worker.parent.mkdir(parents=True)
+    worker.write_text("", encoding="utf-8")
+    versions = {
+        "pdbfixer": "1.12.0",
+        "openmm": "8.6.1",
+        "molscrub": "0.3.2",
+        "rdkit": "2026.9.3",
+        "gemmi": "0.7.5",
+    }
+    completed = subprocess.CompletedProcess(
+        [str(worker), "-c", "probe"],
+        0,
+        json.dumps(versions),
+        "",
+    )
+    with (
+        patch.object(guided_preparation, "_worker_python", return_value=str(worker)),
+        patch("biotoolskit_runner.guided_preparation.subprocess.run", return_value=completed) as run,
+    ):
+        status = structure_tools_status()
+
+    assert status["receptor_repair_enabled"] is True
+    assert status["ligand_state_enumeration_enabled"] is True
+    assert status["pdbfixer_version"] == "1.12.0"
+    assert status["openmm_version"] == "8.6.1"
+    assert status["worker_probe_error"] is None
+    run.assert_called_once()
+
+
+def test_structure_tools_status_preserves_external_worker_probe_failure(tmp_path: Path):
+    from biotoolskit_runner import guided_preparation
+
+    worker = tmp_path / "worker-env" / "bin" / "python"
+    worker.parent.mkdir(parents=True)
+    worker.write_text("", encoding="utf-8")
+    completed = subprocess.CompletedProcess(
+        [str(worker), "-c", "probe"],
+        1,
+        "",
+        "ModuleNotFoundError: No module named 'openmm'",
+    )
+    with (
+        patch.object(guided_preparation, "_worker_python", return_value=str(worker)),
+        patch("biotoolskit_runner.guided_preparation.subprocess.run", return_value=completed),
+    ):
+        status = structure_tools_status()
+
+    assert status["receptor_repair_enabled"] is False
+    assert "ModuleNotFoundError" in status["worker_probe_error"]
+
+
+def test_worker_python_falls_back_to_default_config_when_xdg_var_changes(tmp_path: Path):
+    from biotoolskit_runner import guided_preparation
+
+    config_home = tmp_path / "old-xdg"
+    default_config = tmp_path / "home" / ".config" / "biotoolskit-dock" / "structure-tools.json"
+    worker = tmp_path / "worker-env" / "bin" / "python"
+    worker.parent.mkdir(parents=True)
+    worker.write_text("", encoding="utf-8")
+    default_config.parent.mkdir(parents=True)
+    default_config.write_text(json.dumps({"python_executable": str(worker)}), encoding="utf-8")
+    fake_os = SimpleNamespace(
+        name="posix",
+        environ={"XDG_CONFIG_HOME": str(config_home)},
+    )
+    with patch.object(guided_preparation, "os", fake_os), patch.object(
+        guided_preparation.Path, "home", return_value=tmp_path / "home"
+    ):
+        assert guided_preparation._worker_python() == str(worker.resolve())
 
 
 def test_receptor_repair_preview_reports_missing_optional_tools_without_mutating_input():

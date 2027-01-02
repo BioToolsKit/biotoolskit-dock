@@ -41,18 +41,35 @@ def test_unix_installer_has_valid_bash_syntax_and_bootstraps_fresh_hosts():
         pytest.skip("Bash is not available on this test host.")
     script = Path(__file__).resolve().parents[1] / "install_unix.sh"
     subprocess.run([bash, "-n", str(script)], check=True, capture_output=True, text=True)
+    worker_setup = script.parent / "setup_structure_preparation.sh"
+    subprocess.run([bash, "-n", str(worker_setup)], check=True, capture_output=True, text=True)
     content = script.read_text(encoding="utf-8")
+    environment_text = (script.parent / "environment.yml").read_text(encoding="utf-8")
+    updater = script.parent / "update_unix.sh"
+    assert updater.is_file()
+    subprocess.run([bash, "-n", str(updater)], check=True, capture_output=True, text=True)
     for required in (
         "Miniforge3-Linux-x86_64.sh",
         "Miniforge3-Linux-aarch64.sh",
         "Miniforge3-MacOSX-x86_64.sh",
         "Miniforge3-MacOSX-arm64.sh",
-        'vina=1.2.7',
         "setup_structure_preparation.sh",
-        "biotoolskit-dock check --chemistry --structure",
+        "biotoolskit-dock install-p2rank --timeout 300",
+        "biotoolskit-dock check --chemistry --structure --pocket",
     ):
         assert required in content
+    assert "  - vina=1.2.7\n" in environment_text
+    assert 'conda install --yes --channel conda-forge "vina=1.2.7"' not in content
 
+
+
+
+
+def test_first_time_windows_setup_installs_and_checks_p2rank():
+    script = Path(__file__).resolve().parents[1] / "setup_windows.bat"
+    content = script.read_text(encoding="utf-8")
+    assert "biotoolskit-dock install-p2rank --timeout 300" in content
+    assert "biotoolskit-dock check --chemistry --structure --pocket" in content
 
 
 def test_windows_p2rank_bootstrap_installs_java_without_git_bash():
@@ -90,7 +107,7 @@ def test_installed_p2rank_requires_complete_bundle_java_and_successful_startup(t
     _make_fake_p2rank_runtime(tmp_path)
     smoke = subprocess.CompletedProcess(["java"], 0, "P2Rank 2.5.1\n", "")
     with (
-        patch("biotoolskit_runner.p2rank._java_info", return_value=(21, "java version 21")),
+        patch("biotoolskit_runner.p2rank._java_runtime", return_value=("/usr/bin/java", 21, "openjdk version 21")),
         patch("biotoolskit_runner.p2rank._run_p2rank", return_value=smoke) as run,
     ):
         status = p2rank.check_p2rank(tmp_path)
@@ -103,7 +120,7 @@ def test_installed_p2rank_requires_complete_bundle_java_and_successful_startup(t
 def test_p2rank_check_rejects_bundle_missing_application_jar(tmp_path: Path):
     (tmp_path / "prank").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     (tmp_path / ".biotoolskit-p2rank-version").write_text("2.5.1\n", encoding="utf-8")
-    with patch("biotoolskit_runner.p2rank._java_info", return_value=(21, "java version 21")):
+    with patch("biotoolskit_runner.p2rank._java_runtime", return_value=("/usr/bin/java", 21, "openjdk version 21")):
         with pytest.raises(p2rank.P2RankNotInstalledError, match="p2rank.jar"):
             p2rank.check_p2rank(tmp_path)
 
@@ -114,7 +131,7 @@ def test_p2rank_check_reports_main_class_startup_failure(tmp_path: Path):
         ["java"], 1, "", "Could not find or load main class cz.siret.prank.program.Main"
     )
     with (
-        patch("biotoolskit_runner.p2rank._java_info", return_value=(21, "java version 21")),
+        patch("biotoolskit_runner.p2rank._java_runtime", return_value=("/usr/bin/java", 21, "openjdk version 21")),
         patch("biotoolskit_runner.p2rank._run_p2rank", return_value=smoke),
     ):
         with pytest.raises(p2rank.P2RankNotInstalledError, match="startup check failed"):
@@ -125,7 +142,7 @@ def test_p2rank_java_classpath_uses_platform_separator(tmp_path: Path):
     _make_fake_p2rank_runtime(tmp_path)
     with (
         patch.object(p2rank, "os", SimpleNamespace(name="nt")),
-        patch("biotoolskit_runner.p2rank.shutil.which", return_value="C:/Java/bin/java.exe"),
+        patch("biotoolskit_runner.p2rank._java_runtime", return_value=("C:/Java/bin/java.exe", 17, "openjdk version 17")),
     ):
         command = p2rank._p2rank_java_command(tmp_path, ["-v"])
     classpath = command[command.index("-cp") + 1]
@@ -206,8 +223,8 @@ def test_p2rank_251_command_uses_visualization_points_on_posix(tmp_path: Path):
     with (
         patch.object(p2rank, "os", SimpleNamespace(name="posix")),
         patch("biotoolskit_runner.p2rank._installed_root", return_value=root),
-        patch("biotoolskit_runner.p2rank._java_info", return_value=(21, "java version 21")),
-        patch("biotoolskit_runner.p2rank.shutil.which", return_value="/usr/bin/java"),
+        patch("biotoolskit_runner.p2rank._java_runtime", return_value=("/usr/bin/java", 21, "openjdk version 21")),
+        patch("biotoolskit_runner.p2rank._java_runtime", return_value=("/usr/bin/java", 17, "openjdk version 17")),
         patch("biotoolskit_runner.p2rank.subprocess.run", side_effect=fake_run),
     ):
         prediction, points, _ = p2rank.run_p2rank_prediction(source, output, max_pockets=8)
@@ -244,8 +261,8 @@ def test_p2rank_251_command_uses_visualization_points_on_windows(tmp_path: Path)
     with (
         patch.object(p2rank, "os", SimpleNamespace(name="nt")),
         patch("biotoolskit_runner.p2rank._installed_root", return_value=root),
-        patch("biotoolskit_runner.p2rank._java_info", return_value=(21, "java version 21")),
-        patch("biotoolskit_runner.p2rank.shutil.which", return_value="C:/Java/bin/java.exe"),
+        patch("biotoolskit_runner.p2rank._java_runtime", return_value=("/usr/bin/java", 21, "openjdk version 21")),
+        patch("biotoolskit_runner.p2rank._java_runtime", return_value=("C:/Java/bin/java.exe", 17, "openjdk version 17")),
         patch("biotoolskit_runner.p2rank.subprocess.run", side_effect=fake_run) as run,
     ):
         prediction, points, _ = p2rank.run_p2rank_prediction(source, output, max_pockets=8)

@@ -40,19 +40,49 @@ def _version(distribution: str) -> str | None:
         return None
 
 
+def _structure_tools_config_paths() -> list[Path]:
+    """Return XDG and default registration locations for cross-terminal discovery."""
+    if os.name == "nt":
+        local_app_data = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        return [Path(local_app_data) / "BioToolsKit" / "Dock" / "structure-tools.json"]
+
+    homes: list[Path] = []
+    config_home = os.environ.get("XDG_CONFIG_HOME")
+    if config_home:
+        homes.append(Path(config_home).expanduser())
+    homes.append(Path.home() / ".config")
+
+    paths: list[Path] = []
+    seen: set[str] = set()
+    for home in homes:
+        candidate = home / "biotoolskit-dock" / "structure-tools.json"
+        key = str(candidate.resolve())
+        if key not in seen:
+            paths.append(candidate)
+            seen.add(key)
+    return paths
+
+
+def _structure_tools_config_path() -> Path:
+    """Return the preferred worker registration location."""
+    return _structure_tools_config_paths()[0]
+
+
 def _worker_python() -> str | None:
     configured = os.environ.get("BIOTOOLSKIT_STRUCTURE_TOOLS_PYTHON", "").strip()
-    if not configured:
-        if os.name == "nt":
-            config_path = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local")) / "BioToolsKit" / "Dock" / "structure-tools.json"
-        else:
-            config_path = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "biotoolskit-dock" / "structure-tools.json"
-        try:
-            configured = str(json.loads(config_path.read_text(encoding="utf-8")).get("python_executable", "")).strip()
-        except (OSError, ValueError, TypeError):
-            configured = ""
     if configured and Path(configured).is_file():
         return str(Path(configured).resolve())
+
+    for config_path in _structure_tools_config_paths():
+        try:
+            configured = str(
+                json.loads(config_path.read_text(encoding="utf-8")).get("python_executable", "")
+            ).strip()
+        except (OSError, ValueError, TypeError):
+            configured = ""
+        if configured and Path(configured).is_file():
+            return str(Path(configured).resolve())
+
     # Developer/CI environments may install the pinned optional extra directly.
     try:
         import importlib.util
@@ -70,11 +100,19 @@ def _worker_python() -> str | None:
 def structure_tools_status() -> dict[str, Any]:
     worker = _worker_python()
     versions: dict[str, str] = {}
-    if worker is not None:
+    probe_error: str | None = None
+    config_paths = _structure_tools_config_paths()
+
+    if worker is None:
+        probe_error = (
+            "No structure-tools worker is configured. Expected a registration file at: "
+            + " or ".join(str(path) for path in config_paths)
+            + ". Run the structure-preparation installer from the Dock project folder."
+        )
+    else:
         current_interpreter = Path(worker).resolve() == Path(sys.executable).resolve()
         if current_interpreter:
             # The optional tools are installed in the API environment itself.
-            # Read distribution metadata in-process instead of starting Python again.
             names = ("pdbfixer", "openmm", "molscrub", "rdkit", "gemmi")
             versions = {
                 name: version
@@ -82,26 +120,70 @@ def structure_tools_status() -> dict[str, Any]:
                 if (version := _version(name)) is not None
             }
         else:
-            # A separately configured worker environment must be queried using
-            # that interpreter so reported capabilities match the actual worker.
-            probe = "import importlib.metadata as m, json; names=('pdbfixer','openmm','molscrub','rdkit','gemmi'); out={}; [out.__setitem__(n,m.version(n)) for n in names if m.packages_distributions().get(n)]; print(json.dumps(out))"
+            # Query distribution metadata directly; import-package discovery can
+            # omit packages such as PDBFixer on some Python/platform combinations.
+            probe = (
+                "import importlib.metadata as m, json; "
+                "names=('pdbfixer','openmm','molscrub','rdkit','gemmi'); "
+                "print(json.dumps({name: m.version(name) for name in names}))"
+            )
             try:
-                completed = subprocess.run([worker, "-c", probe], capture_output=True, text=True, check=False, timeout=15, shell=False)
+                completed = subprocess.run(
+                    [worker, "-c", probe],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=20,
+                    shell=False,
+                )
                 if completed.returncode == 0:
-                    versions = json.loads(completed.stdout.strip() or "{}")
-            except (OSError, subprocess.TimeoutExpired, ValueError):
-                versions = {}
-    receptor_enabled = bool(worker and versions.get("pdbfixer") and versions.get("openmm") and versions.get("gemmi"))
+                    payload = json.loads(completed.stdout.strip() or "{}")
+                    if isinstance(payload, dict):
+                        versions = {str(key): str(value) for key, value in payload.items()}
+                    else:
+                        probe_error = "The structure worker returned invalid package metadata."
+                else:
+                    details = (completed.stderr.strip() or completed.stdout.strip())[-1200:]
+                    probe_error = (
+                        f"Worker metadata probe exited with code {completed.returncode}. {details}"
+                    )
+            except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
+                probe_error = f"Could not query structure worker {worker}: {type(exc).__name__}: {exc}"
+
+    receptor_enabled = bool(
+        worker and versions.get("pdbfixer") and versions.get("openmm") and versions.get("gemmi")
+    )
     ligand_enabled = bool(worker and versions.get("molscrub") and versions.get("rdkit"))
+    if worker and not (receptor_enabled and ligand_enabled) and probe_error is None:
+        missing = []
+        if not versions.get("pdbfixer"):
+            missing.append("PDBFixer")
+        if not versions.get("openmm"):
+            missing.append("OpenMM")
+        if not versions.get("gemmi"):
+            missing.append("Gemmi")
+        if not versions.get("molscrub"):
+            missing.append("MolScrub")
+        if not versions.get("rdkit"):
+            missing.append("RDKit")
+        probe_error = "Missing worker package metadata: " + ", ".join(missing)
+
     return {
         "worker_available": receptor_enabled or ligand_enabled,
         "worker_python": worker,
+        "worker_config_path": str(config_paths[0]),
+        "worker_config_paths": [str(path) for path in config_paths],
+        "worker_probe_error": probe_error,
         "pdbfixer_version": versions.get("pdbfixer"),
         "openmm_version": versions.get("openmm"),
         "molscrub_version": versions.get("molscrub"),
         "receptor_repair_enabled": receptor_enabled,
         "ligand_state_enumeration_enabled": ligand_enabled,
-        "setup_instructions": "Run setup_structure_preparation.bat on Windows or setup_structure_preparation.sh on Linux/macOS, then restart BioToolsKit Dock.",
+        "setup_instructions": (
+            "Run bash ./setup_structure_preparation.sh on Linux/macOS or "
+            "setup_structure_preparation.bat on Windows from the Dock project folder. "
+            "Then rerun check --structure and restart any already-running Dock service."
+        ),
     }
 
 

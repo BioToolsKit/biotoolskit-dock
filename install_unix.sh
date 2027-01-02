@@ -134,9 +134,6 @@ main() {
   fi
 
   conda activate "$ENV_NAME"
-  log "Installing the pinned AutoDock Vina 1.2.7 executable..."
-  conda install --yes --channel conda-forge "vina=1.2.7"
-
   log "Installing BioToolsKit Dock and its chemistry dependencies..."
   python -m pip install --upgrade pip
   python -m pip install --editable "$PROJECT_DIR[chemistry]"
@@ -144,19 +141,19 @@ main() {
   log "Installing the isolated PDBFixer, OpenMM and MolScrub worker..."
   bash "$PROJECT_DIR/setup_structure_preparation.sh"
 
-  log "Verifying Vina, RDKit, Meeko, PDBFixer, OpenMM and MolScrub..."
+  log "Installing P2Rank 2.5.1 for first-time pocket prediction..."
+  biotoolskit-dock install-p2rank --timeout 300
+
+  log "Verifying Vina, RDKit, Meeko, PDBFixer, OpenMM, MolScrub and P2Rank..."
   biotoolskit-dock --version
-  biotoolskit-dock check --chemistry --structure
+  biotoolskit-dock check --chemistry --structure --pocket
 
   printf '\nBioToolsKit Dock installation completed successfully.\n'
   printf 'Project folder: %s\n' "$PROJECT_DIR"
+  printf 'Vina, structure-preparation tools and P2Rank are installed.\n'
   printf 'Start the local service in a new terminal with:\n'
   printf '  conda activate %s\n' "$ENV_NAME"
   printf '  biotoolskit-dock serve\n'
-  printf '\nP2Rank is optional. Install it after this setup with:\n'
-  printf '  conda activate %s\n' "$ENV_NAME"
-  printf '  biotoolskit-dock install-p2rank\n'
-  printf '  biotoolskit-dock check --pocket\n'
 }
 
 main "$@"

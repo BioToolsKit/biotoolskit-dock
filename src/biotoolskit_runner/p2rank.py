@@ -195,13 +195,9 @@ def _p2rank_java_command(root: Path, arguments: list[str]) -> list[str]:
     Windows Java uses semicolons between classpath entries; POSIX Java uses colons.
     """
     _p2rank_runtime_layout(root)
-    environment = getattr(os, "environ", {})
-    java_home = environment.get("JAVA_HOME")
-    java_name = "java.exe" if os.name == "nt" else "java"
-    java_home_executable = Path(java_home) / "bin" / java_name if java_home else None
-    java = str(java_home_executable) if java_home_executable and java_home_executable.is_file() else shutil.which("java")
-    if not java:
-        raise P2RankNotInstalledError("Java 17 or later was not found. Install OpenJDK 17+ and restart BioToolsKit Dock.")
+    # Use the exact executable that passed the Java 17+ version check. Do not
+    # independently prefer JAVA_HOME: it may still point to an older Java.
+    java, _, _ = _java_runtime()
     jar = root / "bin" / "p2rank.jar"
     lib_wildcard = root / "bin" / "lib" / "*"
     separator = ";" if os.name == "nt" else ":"
@@ -233,7 +229,7 @@ def _run_p2rank(root: Path, arguments: list[str], timeout_seconds: int) -> subpr
 def check_p2rank(directory: str | Path | None = None) -> dict[str, object]:
     """Check bundle files, Java compatibility and actual P2Rank JVM startup."""
     root = _installed_root(Path(directory) if directory is not None else None)
-    java_major, _ = _java_info()
+    java_executable, java_major, _ = _java_runtime()
     _p2rank_runtime_layout(root)
     marker = root / ".biotoolskit-p2rank-version"
     version = marker.read_text(encoding="utf-8").strip() if marker.is_file() else P2RANK_VERSION
@@ -263,6 +259,7 @@ def check_p2rank(directory: str | Path | None = None) -> dict[str, object]:
         "version": version,
         "directory": str(root),
         "java_major": java_major,
+        "java_executable": java_executable,
         "git_bash": _find_git_bash(),
         "java_startup_verified": True,
     }
