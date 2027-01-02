@@ -138,12 +138,22 @@ if ($javaMajor -lt 17) {
         $env:Path = "$javaBin;$env:Path"
     }
 Write-Host "Java runtime: Java $javaMajor (P2Rank prerequisite ready)." -ForegroundColor Green
-$javaCommand = Get-Command "java.exe" -ErrorAction Stop
-$javaVersionOutput = (& $javaCommand.Source -version 2>&1 | Out-String).Trim()
-if ($LASTEXITCODE -ne 0) {
-    throw "Java 17+ was detected but the java -version verification command failed."
+$javaVersionPath = if ($script:BioToolsKitJavaPath) { $script:BioToolsKitJavaPath } else { (Get-Command "java.exe" -ErrorAction Stop).Source }
+$javaStdoutPath = Join-Path $env:TEMP ("biotoolskit-java-verify-out-" + [Guid]::NewGuid().ToString("N") + ".txt")
+$javaStderrPath = Join-Path $env:TEMP ("biotoolskit-java-verify-err-" + [Guid]::NewGuid().ToString("N") + ".txt")
+try {
+    $javaProcess = Start-Process -FilePath $javaVersionPath -ArgumentList "-version" -NoNewWindow -Wait -PassThru -RedirectStandardOutput $javaStdoutPath -RedirectStandardError $javaStderrPath
+    if ($javaProcess.ExitCode -ne 0) {
+        throw "Java 17+ was detected but the java -version verification command failed with exit code $($javaProcess.ExitCode)."
+    }
+    $javaVersionOutput = ""
+    if (Test-Path -LiteralPath $javaStderrPath) { $javaVersionOutput += Get-Content -LiteralPath $javaStderrPath -Raw }
+    if (Test-Path -LiteralPath $javaStdoutPath) { $javaVersionOutput += Get-Content -LiteralPath $javaStdoutPath -Raw }
+    Write-Host $javaVersionOutput.Trim()
 }
-Write-Host $javaVersionOutput
+finally {
+    Remove-Item -LiteralPath $javaStdoutPath, $javaStderrPath -Force -ErrorAction SilentlyContinue
+}
 
 $destination = Join-Path $env:USERPROFILE "biotoolskit-dock"
 if (Test-Path $destination) {
