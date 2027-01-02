@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-PROJECT_DIR="\${BIOTOOLSKIT_PROJECT_DIR:-$HOME/biotoolskit-dock}"
+PROJECT_DIR="${BIOTOOLSKIT_PROJECT_DIR:-$HOME/biotoolskit-dock}"
 ENV_NAME="biotoolskit-dock"
 TMP_DIR="$(mktemp -d)"
 
