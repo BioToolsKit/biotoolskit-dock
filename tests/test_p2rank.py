@@ -55,15 +55,13 @@ def test_unix_installer_has_valid_bash_syntax_and_bootstraps_fresh_hosts():
 
 
 
-def test_windows_p2rank_bootstrap_installs_java_git_and_checks_runtime():
+def test_windows_p2rank_bootstrap_installs_java_without_git_bash():
     script = Path(__file__).resolve().parents[1] / "setup_p2rank_windows.ps1"
     content = script.read_text(encoding="utf-8")
     for required in (
         "Microsoft.OpenJDK.17",
-        "Git.Git",
         "install-p2rank",
         "check --pocket",
-        "cygpath.exe",
     ):
         assert required in content
 
