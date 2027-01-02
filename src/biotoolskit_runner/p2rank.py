@@ -195,7 +195,13 @@ def _p2rank_java_command(root: Path, arguments: list[str]) -> list[str]:
     Windows Java uses semicolons between classpath entries; POSIX Java uses colons.
     """
     _p2rank_runtime_layout(root)
-    java, _, _ = _java_runtime()
+    environment = getattr(os, "environ", {})
+    java_home = environment.get("JAVA_HOME")
+    java_name = "java.exe" if os.name == "nt" else "java"
+    java_home_executable = Path(java_home) / "bin" / java_name if java_home else None
+    java = str(java_home_executable) if java_home_executable and java_home_executable.is_file() else shutil.which("java")
+    if not java:
+        raise P2RankNotInstalledError("Java 17 or later was not found. Install OpenJDK 17+ and restart BioToolsKit Dock.")
     jar = root / "bin" / "p2rank.jar"
     lib_wildcard = root / "bin" / "lib" / "*"
     separator = ";" if os.name == "nt" else ":"
