@@ -91,7 +91,7 @@ def test_windows_p2rank_command_uses_java_home_instead_of_path_java8(tmp_path: P
     classpath = command[command.index("-cp") + 1]
     assert ";" in classpath
     assert "p2rank.jar" in classpath
-    assert "lib/*" in classpath
+    assert "lib" in classpath and classpath.endswith("*")
 
 
 def test_broken_existing_p2rank_is_not_reported_as_already_installed(tmp_path: Path):

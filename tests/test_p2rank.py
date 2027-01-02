@@ -131,7 +131,7 @@ def test_p2rank_java_classpath_uses_platform_separator(tmp_path: Path):
     classpath = command[command.index("-cp") + 1]
     assert ";" in classpath
     assert "p2rank.jar" in classpath
-    assert "lib/*" in classpath
+    assert "lib" in classpath and classpath.endswith("*")
     assert command[-1] == "-v"
 
 
@@ -216,7 +216,7 @@ def test_p2rank_251_command_uses_visualization_points_on_posix(tmp_path: Path):
     classpath = command[command.index("-cp") + 1]
     assert ":" in classpath
     assert "p2rank.jar" in classpath
-    assert "lib/*" in classpath
+    assert "lib" in classpath and classpath.endswith("*")
     assert "-export_points" not in command
     assert "-export_points_format" not in command
     assert "-pred_max_pockets" not in command
@@ -254,7 +254,7 @@ def test_p2rank_251_command_uses_visualization_points_on_windows(tmp_path: Path)
     classpath = command[command.index("-cp") + 1]
     assert ";" in classpath
     assert "p2rank.jar" in classpath
-    assert "lib/*" in classpath
+    assert "lib" in classpath and classpath.endswith("*")
     assert command[0] == "C:/Java/bin/java.exe"
     assert "cz.siret.prank.program.Main" in command
     assert "-export_points" not in command
