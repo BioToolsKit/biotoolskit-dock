@@ -3,13 +3,13 @@ set -Eeuo pipefail
 
 PROJECT_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
 TOOLS_ENV="$HOME/.local/share/biotoolskit-dock/structure-tools"
-CONFIG_HOME="\${XDG_CONFIG_HOME:-$HOME/.config}"
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 CONFIG_DIR="$CONFIG_HOME/biotoolskit-dock"
 CONFIG_FILE="$CONFIG_DIR/structure-tools.json"
 
 # Prefer the already activated Dock Conda interpreter. This keeps the isolated
 # worker on the same supported Python minor version as the main application.
-if [[ -n "\${CONDA_PREFIX:-}" && -x "$CONDA_PREFIX/bin/python" ]]; then
+if [[ -n "${CONDA_PREFIX:-}" && -x "$CONDA_PREFIX/bin/python" ]]; then
   PYTHON_BIN="$CONDA_PREFIX/bin/python"
 else
   PYTHON_BIN="$(command -v python3.11 || command -v python3 || true)"
