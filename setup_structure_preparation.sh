@@ -31,7 +31,7 @@ echo "Installing pinned PDBFixer, OpenMM and MolScrub dependencies..."
 "$TOOLS_ENV/bin/python" -m pip install -e "$PROJECT_DIR[chemistry,structure-preparation]"
 
 echo "Validating the isolated worker and registering its interpreter..."
-"$TOOLS_ENV/bin/python" - "$CONFIG_FILE" <<'PY'
+"$TOOLS_ENV/bin/python" - "$CONFIG_FILE" "$HOME/.config/biotoolskit-dock/structure-tools.json" <<'PY'
 import importlib.metadata as metadata
 import json
 import pathlib
@@ -55,12 +55,15 @@ import molscrub
 import rdkit
 import gemmi
 
-config_file = pathlib.Path(sys.argv[1]).expanduser()
-config_file.parent.mkdir(parents=True, exist_ok=True)
-config_file.write_text(
-    json.dumps({"python_executable": str(pathlib.Path(sys.executable).resolve())}, indent=2),
-    encoding="utf-8",
+registration = json.dumps(
+    {"python_executable": str(pathlib.Path(sys.executable).resolve())},
+    indent=2,
 )
+for raw_path in dict.fromkeys(sys.argv[1:]):
+    config_file = pathlib.Path(raw_path).expanduser()
+    config_file.parent.mkdir(parents=True, exist_ok=True)
+    config_file.write_text(registration, encoding="utf-8")
+    print("Worker registration:", config_file)
 print("Worker Python:", pathlib.Path(sys.executable).resolve())
 for name in required:
     print(f"{name}: {versions[name]}")
