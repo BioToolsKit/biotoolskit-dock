@@ -81,8 +81,7 @@ python -m pip install -e ".[test]"
 For a fresh Windows 10/11 x86-64 laptop, run these two commands in Command Prompt, one per line. The first downloads the installer, and the second runs it. The installer installs Python 3.11 and Java 17 or later when needed, downloads the current source, creates the main environment, installs RDKit/Meeko and AutoDock Vina, then creates an isolated structure-tools environment with PDBFixer, OpenMM and MolScrub. It finishes by checking core chemistry and structure-repair capabilities. Java is ready for optional P2Rank; the P2Rank archive itself is not downloaded during core setup:
 
 ```bat
-curl.exe -fL "https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/install_windows.ps1" -o "%TEMP%\biotoolskit-install.ps1"
-powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\biotoolskit-install.ps1"
+curl.exe -fL --retry 3 "https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/install_windows.ps1" -o "%TEMP%\biotoolskit-install.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\biotoolskit-install.ps1"
 ```
 
 Git is not required. The installer stops with a clear message if Windows Package Manager is unavailable or if the target folder already exists.
@@ -92,9 +91,11 @@ Git is not required. The installer stops with a clear message if Windows Package
 If you prefer to run the commands yourself, use **Command Prompt** (the prompt looks like C:\Users\...>) and run each command on its own line:
 
 ```bat
-cd /d C:\Users\%USERNAME%\biotoolskit-dock
+if not exist "%USERPROFILE%\biotoolskit-dock" mkdir "%USERPROFILE%\biotoolskit-dock"
+cd /d "%USERPROFILE%\biotoolskit-dock" || exit /b 1
+winget install --id Python.Python.3.11 --exact --source winget --scope user --accept-package-agreements --accept-source-agreements
+winget install --id Microsoft.OpenJDK.17 --exact --source winget --accept-package-agreements --accept-source-agreements
 py -0p
-winget install --id Microsoft.OpenJDK.17 --exact --accept-package-agreements --accept-source-agreements
 py -3.11 -m venv .venv
 call .venv\Scripts\activate.bat
 java -version
@@ -242,10 +243,7 @@ which is provided by Microsoft App Installer.
 **Windows Command Prompt:**
 
 ```bat
-cd /d "%USERPROFILE%\biotoolskit-dock"
-curl.exe -fL --retry 3 "https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/setup_p2rank_windows.ps1" -o "%TEMP%\biotoolskit-p2rank-setup.ps1"
-powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\biotoolskit-p2rank-setup.ps1" -ProjectRoot "%USERPROFILE%\biotoolskit-dock"
-del "%TEMP%\biotoolskit-p2rank-setup.ps1"
+cd /d "%USERPROFILE%\biotoolskit-dock" && curl.exe -fL --retry 3 "https://raw.githubusercontent.com/BioToolsKit/biotoolskit-dock/main/setup_p2rank_windows.ps1" -o "%TEMP%\biotoolskit-p2rank-setup.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\biotoolskit-p2rank-setup.ps1" -ProjectRoot "%USERPROFILE%\biotoolskit-dock"
 ```
 
 **Linux/macOS:** The standard Dock environment already includes OpenJDK 17.
