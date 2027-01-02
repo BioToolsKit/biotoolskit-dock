@@ -82,7 +82,7 @@ if (-not (Test-Python311)) {
     }
 
     Write-Host "Installing Python 3.11..."
-    & $winget.Source install --id Python.Python.3.11 --exact --scope user --accept-package-agreements --accept-source-agreements
+    & $winget.Source install --id Python.Python.3.11 --exact --source winget --scope user --accept-package-agreements --accept-source-agreements
     if ($LASTEXITCODE -ne 0) {
         throw "Python 3.11 installation failed with winget exit code $LASTEXITCODE."
     }
@@ -117,7 +117,7 @@ if ($javaMajor -lt 17) {
     }
 
     Write-Host "Installing Microsoft OpenJDK 17 for P2Rank compatibility..."
-    & $winget.Source install --id Microsoft.OpenJDK.17 --exact --accept-package-agreements --accept-source-agreements --silent
+    & $winget.Source install --id Microsoft.OpenJDK.17 --exact --source winget --accept-package-agreements --accept-source-agreements --silent
     if ($LASTEXITCODE -ne 0) {
         throw "Microsoft OpenJDK 17 installation failed with winget exit code $LASTEXITCODE."
     }
