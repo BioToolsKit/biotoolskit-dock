@@ -41,6 +41,8 @@ def test_unix_installer_has_valid_bash_syntax_and_bootstraps_fresh_hosts():
         pytest.skip("Bash is not available on this test host.")
     script = Path(__file__).resolve().parents[1] / "install_unix.sh"
     subprocess.run([bash, "-n", str(script)], check=True, capture_output=True, text=True)
+    worker_setup = script.parent / "setup_structure_preparation.sh"
+    subprocess.run([bash, "-n", str(worker_setup)], check=True, capture_output=True, text=True)
     content = script.read_text(encoding="utf-8")
     environment_text = (script.parent / "environment.yml").read_text(encoding="utf-8")
     updater = script.parent / "update_unix.sh"
@@ -56,7 +58,7 @@ def test_unix_installer_has_valid_bash_syntax_and_bootstraps_fresh_hosts():
         "biotoolskit-dock check --chemistry --structure --pocket",
     ):
         assert required in content
-    assert "  - vina=1.2.7\\n" in environment_text
+    assert "  - vina=1.2.7\n" in environment_text
     assert 'conda install --yes --channel conda-forge "vina=1.2.7"' not in content
 
 
