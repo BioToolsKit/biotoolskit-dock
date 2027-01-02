@@ -103,13 +103,9 @@ def structure_tools_status() -> dict[str, Any]:
             # Query distribution metadata directly; import-package discovery can
             # omit packages such as PDBFixer on some Python/platform combinations.
             probe = (
-                "import importlib.metadata as m, json\\n"
-                "names=('pdbfixer','openmm','molscrub','rdkit','gemmi')\\n"
-                "versions={}\\n"
-                "for name in names:\\n"
-                "    try: versions[name]=m.version(name)\\n"
-                "    except m.PackageNotFoundError: pass\\n"
-                "print(json.dumps(versions))"
+                "import importlib.metadata as m, json; "
+                "names=('pdbfixer','openmm','molscrub','rdkit','gemmi'); "
+                "print(json.dumps({name: m.version(name) for name in names}))"
             )
             try:
                 completed = subprocess.run(
