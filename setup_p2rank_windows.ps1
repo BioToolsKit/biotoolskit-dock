@@ -74,34 +74,6 @@ function Get-JavaMajorVersion {
     return $bestMajor
 }
 
-function Get-GitBashPath {
-    $localAppData = [Environment]::GetEnvironmentVariable("LOCALAPPDATA")
-    $candidates = @()
-
-    if ($env:ProgramFiles) {
-        $candidates += Join-Path $env:ProgramFiles "Git\bin\bash.exe"
-    }
-    $programFilesX86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
-    if ($programFilesX86) {
-        $candidates += Join-Path $programFilesX86 "Git\bin\bash.exe"
-    }
-    if ($localAppData) {
-        $candidates += Join-Path $localAppData "Programs\Git\bin\bash.exe"
-        $candidates += Join-Path $localAppData "Git\bin\bash.exe"
-    }
-
-    $onPath = Get-Command "bash.exe" -ErrorAction SilentlyContinue
-    if ($onPath) {
-        $candidates += $onPath.Source
-    }
-
-    foreach ($candidate in $candidates) {
-        if ($candidate -and (Test-Path -LiteralPath $candidate -PathType Leaf)) {
-            return (Resolve-Path -LiteralPath $candidate).Path
-        }
-    }
-    return $null
-}
 
 function Install-WinGetPackage([string]$PackageId) {
     $winget = Get-Command "winget.exe" -ErrorAction SilentlyContinue
@@ -133,24 +105,18 @@ if ($javaMajor -lt 17) {
 }
     if ($script:BioToolsKitJavaPath) {
         $javaBin = Split-Path -Parent $script:BioToolsKitJavaPath
-        $env:JAVA_HOME = Split-Path -Parent $javaBin
+        $javaHome = Split-Path -Parent $javaBin
+        $env:JAVA_HOME = $javaHome
         $env:Path = "$javaBin;$env:Path"
-    }
-Write-Host "Java runtime verified: Java $javaMajor" -ForegroundColor Green
 
-if (-not (Get-GitBashPath)) {
-    Install-WinGetPackage "Git.Git"
-}
-$gitBash = Get-GitBashPath
-if (-not $gitBash) {
-    throw "Git Bash was not found after installing Git for Windows. Restart Windows and rerun this setup."
-}
-$gitHome = Split-Path -Parent (Split-Path -Parent $gitBash)
-$cygpath = Join-Path $gitHome "usr\bin\cygpath.exe"
-if (-not (Test-Path -LiteralPath $cygpath -PathType Leaf)) {
-    throw "Git for Windows was found, but cygpath.exe is missing from $gitHome."
-}
-Write-Host "Git Bash verified: $gitBash" -ForegroundColor Green
+        # Persist the verified runtime for newly opened terminals and the Dock service.
+        [Environment]::SetEnvironmentVariable("JAVA_HOME", $javaHome, "User")
+        $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+        if (($userPath -split ";") -notcontains $javaBin) {
+            [Environment]::SetEnvironmentVariable("Path", "$javaBin;$userPath", "User")
+        }
+    }
+Write-Host "Java runtime verified: Java $javaMajor. P2Rank will use this Java directly; Git Bash is not required." -ForegroundColor Green
 
 Write-Host "Installing P2Rank 2.5.1..."
 & $venvCli install-p2rank

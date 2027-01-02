@@ -134,8 +134,16 @@ if ($javaMajor -lt 17) {
 }
     if ($script:BioToolsKitJavaPath) {
         $javaBin = Split-Path -Parent $script:BioToolsKitJavaPath
-        $env:JAVA_HOME = Split-Path -Parent $javaBin
+        $javaHome = Split-Path -Parent $javaBin
+        $env:JAVA_HOME = $javaHome
         $env:Path = "$javaBin;$env:Path"
+
+        # Persist the verified runtime for newly opened terminals and the Dock service.
+        [Environment]::SetEnvironmentVariable("JAVA_HOME", $javaHome, "User")
+        $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+        if (($userPath -split ";") -notcontains $javaBin) {
+            [Environment]::SetEnvironmentVariable("Path", "$javaBin;$userPath", "User")
+        }
     }
 Write-Host "Java runtime: Java $javaMajor (P2Rank prerequisite ready)." -ForegroundColor Green
 $javaVersionPath = if ($script:BioToolsKitJavaPath) { $script:BioToolsKitJavaPath } else { (Get-Command "java.exe" -ErrorAction Stop).Source }

@@ -81,34 +81,81 @@ def _find_cygpath(bash_path: str) -> str | None:
     return str(candidate) if candidate.is_file() else None
 
 
-def _java_info() -> tuple[int, str]:
-    java = shutil.which("java")
-    if not java:
+def _java_runtime() -> tuple[str, int, str]:
+    """Find and prefer a Java 17+ runtime, even when Java 8 appears first on PATH."""
+    environment = getattr(os, "environ", {})
+    candidates: list[str] = []
+
+    java_home = environment.get("JAVA_HOME")
+    if java_home:
+        java_name = "java.exe" if os.name == "nt" else "java"
+        candidates.append(str(Path(java_home) / "bin" / java_name))
+
+    if os.name == "nt":
+        roots = [
+            Path(environment.get("ProgramFiles", r"C:\Program Files")) / "Microsoft",
+            Path(environment.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "Programs" / "Microsoft",
+        ]
+        for root in roots:
+            if root.is_dir():
+                candidates.extend(
+                    str(path / "bin" / "java.exe")
+                    for path in sorted(root.glob("jdk-17*"), reverse=True)
+                )
+
+    path_java = shutil.which("java")
+    if path_java:
+        candidates.append(path_java)
+
+    unique_candidates = list(dict.fromkeys(
+        candidate for candidate in candidates if Path(candidate).is_file()
+    ))
+    if not unique_candidates:
         raise P2RankNotInstalledError(
             "Java 17 or later is required for P2Rank. Install a 64-bit Java 17+ runtime, "
-            "add java to PATH, then restart BioToolsKit Dock."
+            "or set JAVA_HOME to its installation folder, then restart BioToolsKit Dock."
         )
-    try:
-        result = subprocess.run(
-            [java, "-version"],
-            capture_output=True,
-            text=True,
-            timeout=15,
-            check=False,
-            shell=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise P2RankNotInstalledError(f"Could not check Java: {exc}") from exc
-    output = "\n".join(part for part in (result.stdout, result.stderr) if part)
-    match = re.search(r'(?:version\s+|openjdk\s+)[\"]?(\d+)', output, re.IGNORECASE)
-    if result.returncode != 0 or not match:
-        raise P2RankNotInstalledError("Could not determine the installed Java version.")
-    major = int(match.group(1))
-    if major < 17:
+
+    detected: list[tuple[str, int, str]] = []
+    failures: list[str] = []
+    for java_path in unique_candidates:
+        try:
+            result = subprocess.run(
+                [java_path, "-version"],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+                shell=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            failures.append(f"{java_path}: {exc}")
+            continue
+        output = "\n".join(part for part in (result.stdout, result.stderr) if part).strip()
+        match = re.search(r'(?:version\s+|openjdk\s+)[\"]?(\d+)', output, re.IGNORECASE)
+        if result.returncode == 0 and match:
+            detected.append((java_path, int(match.group(1)), output))
+
+    compatible = next((item for item in detected if item[1] >= 17), None)
+    if compatible:
+        return compatible
+
+    if detected:
+        versions = ", ".join(f"Java {major} ({path})" for path, major, _ in detected)
         raise P2RankNotInstalledError(
-            f"Java {major} is installed, but P2Rank requires Java 17 or later."
+            f"Only older Java runtimes were found: {versions}. P2Rank requires Java 17 or later. "
+            "Install Microsoft OpenJDK 17+ or set JAVA_HOME to that runtime, then restart BioToolsKit Dock."
         )
-    return major, output.strip()
+    detail = "; ".join(failures[-2:])
+    raise P2RankNotInstalledError(
+        "Could not determine a usable Java version. " + detail
+    )
+
+
+def _java_info() -> tuple[int, str]:
+    """Return the selected Java major version and version output."""
+    _, major, output = _java_runtime()
+    return major, output
 
 
 def _installed_root(directory: Path | None = None) -> Path:
@@ -126,27 +173,98 @@ def _installed_root(directory: Path | None = None) -> Path:
     )
 
 
+def _p2rank_runtime_layout(root: Path) -> tuple[Path, Path]:
+    """Return the official P2Rank application JAR and dependency directory."""
+    jar = root / "bin" / "p2rank.jar"
+    lib_directory = root / "bin" / "lib"
+    if not jar.is_file():
+        raise P2RankNotInstalledError(
+            f"P2Rank runtime is incomplete: required application JAR is missing: {jar}"
+        )
+    dependency_jars = list(lib_directory.glob("*.jar")) if lib_directory.is_dir() else []
+    if not dependency_jars:
+        raise P2RankNotInstalledError(
+            f"P2Rank runtime is incomplete: no dependency JARs were found in {lib_directory}"
+        )
+    return jar, lib_directory
+
+
+def _p2rank_java_command(root: Path, arguments: list[str]) -> list[str]:
+    """Build a direct Java invocation using the release's official classpath layout.
+
+    Windows Java uses semicolons between classpath entries; POSIX Java uses colons.
+    """
+    _p2rank_runtime_layout(root)
+    environment = getattr(os, "environ", {})
+    java_home = environment.get("JAVA_HOME")
+    java_name = "java.exe" if os.name == "nt" else "java"
+    java_home_executable = Path(java_home) / "bin" / java_name if java_home else None
+    java = str(java_home_executable) if java_home_executable and java_home_executable.is_file() else shutil.which("java")
+    if not java:
+        raise P2RankNotInstalledError("Java 17 or later was not found. Install OpenJDK 17+ and restart BioToolsKit Dock.")
+    jar = root / "bin" / "p2rank.jar"
+    lib_wildcard = root / "bin" / "lib" / "*"
+    separator = ";" if os.name == "nt" else ":"
+    classpath = f"{jar}{separator}{lib_wildcard}"
+    return [
+        java,
+        "-Xmx2048m",
+        "-cp",
+        classpath,
+        "cz.siret.prank.program.Main",
+        *arguments,
+    ]
+
+
+def _run_p2rank(root: Path, arguments: list[str], timeout_seconds: int) -> subprocess.CompletedProcess[str]:
+    """Run P2Rank with the explicit Java classpath used by its official launcher."""
+    command = _p2rank_java_command(root, arguments)
+    return subprocess.run(
+        command,
+        cwd=str(root),
+        capture_output=True,
+        text=True,
+        timeout=timeout_seconds,
+        check=False,
+        shell=False,
+    )
+
+
 def check_p2rank(directory: str | Path | None = None) -> dict[str, object]:
-    """Check the pinned P2Rank bundle and all platform runtime requirements."""
+    """Check bundle files, Java compatibility and actual P2Rank JVM startup."""
     root = _installed_root(Path(directory) if directory is not None else None)
     java_major, _ = _java_info()
-    bash_path = _find_git_bash()
-    if os.name == "nt" and not bash_path:
-        raise P2RankNotInstalledError(
-            "Git Bash was not found. Install Git for Windows, then restart BioToolsKit Dock."
-        )
+    _p2rank_runtime_layout(root)
     marker = root / ".biotoolskit-p2rank-version"
     version = marker.read_text(encoding="utf-8").strip() if marker.is_file() else P2RANK_VERSION
     if version != P2RANK_VERSION:
         raise P2RankNotInstalledError(
             f"Unsupported managed P2Rank version {version}; expected {P2RANK_VERSION}."
         )
+
+    try:
+        smoke_test = _run_p2rank(root, ["-v"], timeout_seconds=45)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise P2RankNotInstalledError(f"P2Rank could not start with the installed Java runtime: {exc}") from exc
+    smoke_output = "\n".join(part for part in (smoke_test.stdout, smoke_test.stderr) if part).strip()
+    if smoke_test.returncode != 0:
+        raise P2RankNotInstalledError(
+            "P2Rank startup check failed. The application JAR or dependency classpath may be incomplete. "
+            f"Java exit code: {smoke_test.returncode}. {smoke_output[-1200:]}"
+        )
+    if "P2Rank" not in smoke_output:
+        raise P2RankNotInstalledError(
+            "P2Rank's Java startup check returned successfully but did not report its version. "
+            f"Output: {smoke_output[-800:]}"
+        )
+
     return {
         "installed": True,
         "version": version,
         "directory": str(root),
         "java_major": java_major,
-        "git_bash": bash_path,
+        "git_bash": _find_git_bash(),
+        "java_startup_verified": True,
     }
 
 
@@ -190,12 +308,9 @@ def install_p2rank(
     """Download the stable, pinned P2Rank CLI into the BioToolsKit tools folder."""
     if timeout_seconds < 1:
         raise ValueError("Download timeout must be at least one second.")
-    # Check Java and the Windows Git Bash dependency before downloading 276 MiB.
-    java_major, _ = _java_info()
-    if os.name == "nt" and not _find_git_bash():
-        raise P2RankNotInstalledError(
-            "P2Rank on Windows requires Git Bash. Install Git for Windows before installing P2Rank."
-        )
+    # Check Java before downloading 276 MiB. The runtime is launched directly
+    # through Java on all platforms; Git Bash is not required on Windows.
+    _java_info()
 
     destination = (
         Path(install_directory).expanduser().resolve()
@@ -203,8 +318,15 @@ def install_p2rank(
         else default_p2rank_directory()
     )
     if (destination / "prank").is_file() and not force:
-        check_p2rank(destination)
-        return P2RankInstallResult(destination, P2RANK_VERSION, "", False)
+        try:
+            check_p2rank(destination)
+        except P2RankNotInstalledError:
+            # Repair older/incomplete managed installations automatically.
+            # The new archive is validated in staging before replacing the old
+            # directory, and the existing backup/rollback logic remains active.
+            pass
+        else:
+            return P2RankInstallResult(destination, P2RANK_VERSION, "", False)
 
     asset = _release_asset(timeout_seconds)
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -271,10 +393,23 @@ def install_p2rank(
         if len(prank_files) != 1:
             raise ValueError("The P2Rank archive did not contain exactly one prank launcher.")
         extracted_root = prank_files[0].parent
+        try:
+            _p2rank_runtime_layout(extracted_root)
+        except P2RankNotInstalledError as exc:
+            raise ValueError(str(exc)) from exc
         marker = extracted_root / ".biotoolskit-p2rank-version"
         marker.write_text(P2RANK_VERSION + "\n", encoding="utf-8")
         if os.name != "nt":
             prank_files[0].chmod(prank_files[0].stat().st_mode | 0o755)
+
+        # Prove the archive can load its main class before replacing a working installation.
+        smoke_test = _run_p2rank(extracted_root, ["-v"], timeout_seconds=45)
+        smoke_output = "\n".join(part for part in (smoke_test.stdout, smoke_test.stderr) if part).strip()
+        if smoke_test.returncode != 0 or "P2Rank" not in smoke_output:
+            raise ValueError(
+                "The downloaded P2Rank bundle failed its Java startup check. "
+                f"Exit code: {smoke_test.returncode}. {smoke_output[-1200:]}"
+            )
 
         if destination.exists():
             backup = destination.with_name(destination.name + ".previous")
@@ -393,41 +528,7 @@ def run_p2rank_prediction(
         args.extend(["-chains", chains])
 
     try:
-        if os.name == "nt":
-            bash = _find_git_bash()
-            cygpath = _find_cygpath(bash or "")
-            if not bash or not cygpath:
-                raise P2RankNotInstalledError("Git Bash and cygpath are required to run P2Rank on Windows.")
-            bash_root = _to_git_bash_path(root, cygpath)
-            bash_source = _to_git_bash_path(source, cygpath)
-            bash_out = _to_git_bash_path(outdir, cygpath)
-            # Paths and optional settings are passed as positional parameters;
-            # no user-provided path, chain identifier, or profile is interpolated.
-            script = (
-                'cd "$1" || exit 20; '
-                'args=(predict -f "$2" -o "$3" -visualizations 1); '
-                'if [ "$4" = "alphafold" ]; then args+=(-c alphafold); fi; '
-                'if [ -n "$5" ]; then args+=(-chains "$5"); fi; '
-                'bash ./prank "${args[@]}"'
-            )
-            command = [
-                bash, "-lc", script, "biotoolskit-dock",
-                bash_root, bash_source, bash_out, profile, chains or "",
-            ]
-            shell = False
-        else:
-            prank = root / "prank"
-            command = [str(prank), *args]
-            shell = False
-        completed = subprocess.run(
-            command,
-            cwd=str(root) if os.name != "nt" else None,
-            capture_output=True,
-            text=True,
-            timeout=timeout_seconds,
-            check=False,
-            shell=shell,
-        )
+        completed = _run_p2rank(root, args, timeout_seconds)
     except subprocess.TimeoutExpired as exc:
         log_file.write_text(
             (exc.stdout or "") + "\n" + (exc.stderr or "") + "\nP2Rank timed out.\n",
