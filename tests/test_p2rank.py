@@ -42,17 +42,32 @@ def test_unix_installer_has_valid_bash_syntax_and_bootstraps_fresh_hosts():
     script = Path(__file__).resolve().parents[1] / "install_unix.sh"
     subprocess.run([bash, "-n", str(script)], check=True, capture_output=True, text=True)
     content = script.read_text(encoding="utf-8")
+    environment_text = (script.parent / "environment.yml").read_text(encoding="utf-8")
+    updater = script.parent / "update_unix.sh"
+    assert updater.is_file()
+    subprocess.run([bash, "-n", str(updater)], check=True, capture_output=True, text=True)
     for required in (
         "Miniforge3-Linux-x86_64.sh",
         "Miniforge3-Linux-aarch64.sh",
         "Miniforge3-MacOSX-x86_64.sh",
         "Miniforge3-MacOSX-arm64.sh",
-        'vina=1.2.7',
         "setup_structure_preparation.sh",
-        "biotoolskit-dock check --chemistry --structure",
+        "biotoolskit-dock install-p2rank --timeout 300",
+        "biotoolskit-dock check --chemistry --structure --pocket",
     ):
         assert required in content
+    assert "  - vina=1.2.7\\n" in environment_text
+    assert 'conda install --yes --channel conda-forge "vina=1.2.7"' not in content
 
+
+
+
+
+def test_first_time_windows_setup_installs_and_checks_p2rank():
+    script = Path(__file__).resolve().parents[1] / "setup_windows.bat"
+    content = script.read_text(encoding="utf-8")
+    assert "biotoolskit-dock install-p2rank --timeout 300" in content
+    assert "biotoolskit-dock check --chemistry --structure --pocket" in content
 
 
 def test_windows_p2rank_bootstrap_installs_java_without_git_bash():
@@ -125,7 +140,7 @@ def test_p2rank_java_classpath_uses_platform_separator(tmp_path: Path):
     _make_fake_p2rank_runtime(tmp_path)
     with (
         patch.object(p2rank, "os", SimpleNamespace(name="nt")),
-        patch("biotoolskit_runner.p2rank.shutil.which", return_value="C:/Java/bin/java.exe"),
+        patch("biotoolskit_runner.p2rank._java_runtime", return_value=("C:/Java/bin/java.exe", 17, "openjdk version 17")),
     ):
         command = p2rank._p2rank_java_command(tmp_path, ["-v"])
     classpath = command[command.index("-cp") + 1]
@@ -207,7 +222,7 @@ def test_p2rank_251_command_uses_visualization_points_on_posix(tmp_path: Path):
         patch.object(p2rank, "os", SimpleNamespace(name="posix")),
         patch("biotoolskit_runner.p2rank._installed_root", return_value=root),
         patch("biotoolskit_runner.p2rank._java_info", return_value=(21, "java version 21")),
-        patch("biotoolskit_runner.p2rank.shutil.which", return_value="/usr/bin/java"),
+        patch("biotoolskit_runner.p2rank._java_runtime", return_value=("/usr/bin/java", 17, "openjdk version 17")),
         patch("biotoolskit_runner.p2rank.subprocess.run", side_effect=fake_run),
     ):
         prediction, points, _ = p2rank.run_p2rank_prediction(source, output, max_pockets=8)
@@ -245,7 +260,7 @@ def test_p2rank_251_command_uses_visualization_points_on_windows(tmp_path: Path)
         patch.object(p2rank, "os", SimpleNamespace(name="nt")),
         patch("biotoolskit_runner.p2rank._installed_root", return_value=root),
         patch("biotoolskit_runner.p2rank._java_info", return_value=(21, "java version 21")),
-        patch("biotoolskit_runner.p2rank.shutil.which", return_value="C:/Java/bin/java.exe"),
+        patch("biotoolskit_runner.p2rank._java_runtime", return_value=("C:/Java/bin/java.exe", 17, "openjdk version 17")),
         patch("biotoolskit_runner.p2rank.subprocess.run", side_effect=fake_run) as run,
     ):
         prediction, points, _ = p2rank.run_p2rank_prediction(source, output, max_pockets=8)
