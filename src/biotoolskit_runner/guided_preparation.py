@@ -40,13 +40,32 @@ def _version(distribution: str) -> str | None:
         return None
 
 
-def _structure_tools_config_path() -> Path:
-    """Return the same XDG-aware worker registration path used by the installer."""
+def _structure_tools_config_paths() -> list[Path]:
+    """Return XDG and default registration locations for cross-terminal discovery."""
     if os.name == "nt":
         local_app_data = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
-        return Path(local_app_data) / "BioToolsKit" / "Dock" / "structure-tools.json"
-    config_home = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
-    return Path(config_home).expanduser() / "biotoolskit-dock" / "structure-tools.json"
+        return [Path(local_app_data) / "BioToolsKit" / "Dock" / "structure-tools.json"]
+
+    homes: list[Path] = []
+    config_home = os.environ.get("XDG_CONFIG_HOME")
+    if config_home:
+        homes.append(Path(config_home).expanduser())
+    homes.append(Path.home() / ".config")
+
+    paths: list[Path] = []
+    seen: set[str] = set()
+    for home in homes:
+        candidate = home / "biotoolskit-dock" / "structure-tools.json"
+        key = str(candidate.resolve())
+        if key not in seen:
+            paths.append(candidate)
+            seen.add(key)
+    return paths
+
+
+def _structure_tools_config_path() -> Path:
+    """Return the preferred worker registration location."""
+    return _structure_tools_config_paths()[0]
 
 
 def _worker_python() -> str | None:
@@ -54,15 +73,15 @@ def _worker_python() -> str | None:
     if configured and Path(configured).is_file():
         return str(Path(configured).resolve())
 
-    config_path = _structure_tools_config_path()
-    try:
-        configured = str(
-            json.loads(config_path.read_text(encoding="utf-8")).get("python_executable", "")
-        ).strip()
-    except (OSError, ValueError, TypeError):
-        configured = ""
-    if configured and Path(configured).is_file():
-        return str(Path(configured).resolve())
+    for config_path in _structure_tools_config_paths():
+        try:
+            configured = str(
+                json.loads(config_path.read_text(encoding="utf-8")).get("python_executable", "")
+            ).strip()
+        except (OSError, ValueError, TypeError):
+            configured = ""
+        if configured and Path(configured).is_file():
+            return str(Path(configured).resolve())
 
     # Developer/CI environments may install the pinned optional extra directly.
     try:
@@ -82,12 +101,13 @@ def structure_tools_status() -> dict[str, Any]:
     worker = _worker_python()
     versions: dict[str, str] = {}
     probe_error: str | None = None
-    config_path = _structure_tools_config_path()
+    config_paths = _structure_tools_config_paths()
 
     if worker is None:
         probe_error = (
-            "No structure-tools worker is configured. Expected its registration file at "
-            f"{config_path}. Run the structure-preparation installer from the Dock project folder."
+            "No structure-tools worker is configured. Expected a registration file at: "
+            + " or ".join(str(path) for path in config_paths)
+            + ". Run the structure-preparation installer from the Dock project folder."
         )
     else:
         current_interpreter = Path(worker).resolve() == Path(sys.executable).resolve()
@@ -151,7 +171,8 @@ def structure_tools_status() -> dict[str, Any]:
     return {
         "worker_available": receptor_enabled or ligand_enabled,
         "worker_python": worker,
-        "worker_config_path": str(config_path),
+        "worker_config_path": str(config_paths[0]),
+        "worker_config_paths": [str(path) for path in config_paths],
         "worker_probe_error": probe_error,
         "pdbfixer_version": versions.get("pdbfixer"),
         "openmm_version": versions.get("openmm"),
