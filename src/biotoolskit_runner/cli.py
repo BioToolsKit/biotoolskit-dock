@@ -199,8 +199,7 @@ def main(argv: list[str] | None = None) -> int:
             if result.sha256:
                 print(f"Local archive SHA-256: {result.sha256}")
             print("Runtime: Java 17 or later")
-            if os.name == "nt":
-                print("Windows execution: Git Bash")
+            print("Execution: direct Java classpath (Git Bash is not required)")
             return 0
 
         if args.command == "check":
@@ -217,11 +216,19 @@ def main(argv: list[str] | None = None) -> int:
             if args.structure:
                 structure = structure_tools_status()
                 if not structure["receptor_repair_enabled"]:
-                    raise ConfigurationError(
+                    details = structure.get("worker_probe_error")
+                    worker = structure.get("worker_python") or "not configured"
+                    message = (
                         "PDBFixer/OpenMM receptor repair tools are unavailable. "
                         "Run setup_structure_preparation.bat (Windows) or "
-                        "setup_structure_preparation.sh (Linux/macOS), then restart Dock."
+                        "bash ./setup_structure_preparation.sh (Linux/macOS) from the Dock project folder, "
+                        "then rerun check --structure and restart any running Dock service. "
+                        f"Worker Python: {worker}. "
+                        f"Registration file: {structure.get('worker_config_path')}."
                     )
+                    if details:
+                        message += f" Diagnostic: {details}"
+                    raise ConfigurationError(message)
                 if not structure["ligand_state_enumeration_enabled"]:
                     raise ConfigurationError(
                         "MolScrub ligand-state tools are unavailable. "
@@ -236,8 +243,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"P2Rank version: {pockets['version']}")
                 print(f"P2Rank directory: {pockets['directory']}")
                 print(f"Java major version: {pockets['java_major']}")
-                if pockets["git_bash"]:
-                    print(f"Git Bash: {pockets['git_bash']}")
+                print(f"Java executable: {pockets['java_executable']}")
             return 0
 
         if args.command == "prepare-receptor":
