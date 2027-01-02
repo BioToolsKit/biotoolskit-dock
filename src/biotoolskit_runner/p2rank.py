@@ -81,34 +81,81 @@ def _find_cygpath(bash_path: str) -> str | None:
     return str(candidate) if candidate.is_file() else None
 
 
-def _java_info() -> tuple[int, str]:
-    java = shutil.which("java")
-    if not java:
+def _java_runtime() -> tuple[str, int, str]:
+    """Find and prefer a Java 17+ runtime, even when Java 8 appears first on PATH."""
+    environment = getattr(os, "environ", {})
+    candidates: list[str] = []
+
+    java_home = environment.get("JAVA_HOME")
+    if java_home:
+        java_name = "java.exe" if os.name == "nt" else "java"
+        candidates.append(str(Path(java_home) / "bin" / java_name))
+
+    if os.name == "nt":
+        roots = [
+            Path(environment.get("ProgramFiles", r"C:\Program Files")) / "Microsoft",
+            Path(environment.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "Programs" / "Microsoft",
+        ]
+        for root in roots:
+            if root.is_dir():
+                candidates.extend(
+                    str(path / "bin" / "java.exe")
+                    for path in sorted(root.glob("jdk-17*"), reverse=True)
+                )
+
+    path_java = shutil.which("java")
+    if path_java:
+        candidates.append(path_java)
+
+    unique_candidates = list(dict.fromkeys(
+        candidate for candidate in candidates if Path(candidate).is_file()
+    ))
+    if not unique_candidates:
         raise P2RankNotInstalledError(
             "Java 17 or later is required for P2Rank. Install a 64-bit Java 17+ runtime, "
-            "add java to PATH, then restart BioToolsKit Dock."
+            "or set JAVA_HOME to its installation folder, then restart BioToolsKit Dock."
         )
-    try:
-        result = subprocess.run(
-            [java, "-version"],
-            capture_output=True,
-            text=True,
-            timeout=15,
-            check=False,
-            shell=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise P2RankNotInstalledError(f"Could not check Java: {exc}") from exc
-    output = "\n".join(part for part in (result.stdout, result.stderr) if part)
-    match = re.search(r'(?:version\s+|openjdk\s+)[\"]?(\d+)', output, re.IGNORECASE)
-    if result.returncode != 0 or not match:
-        raise P2RankNotInstalledError("Could not determine the installed Java version.")
-    major = int(match.group(1))
-    if major < 17:
+
+    detected: list[tuple[str, int, str]] = []
+    failures: list[str] = []
+    for java_path in unique_candidates:
+        try:
+            result = subprocess.run(
+                [java_path, "-version"],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+                shell=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            failures.append(f"{java_path}: {exc}")
+            continue
+        output = "\n".join(part for part in (result.stdout, result.stderr) if part).strip()
+        match = re.search(r'(?:version\s+|openjdk\s+)[\"]?(\d+)', output, re.IGNORECASE)
+        if result.returncode == 0 and match:
+            detected.append((java_path, int(match.group(1)), output))
+
+    compatible = next((item for item in detected if item[1] >= 17), None)
+    if compatible:
+        return compatible
+
+    if detected:
+        versions = ", ".join(f"Java {major} ({path})" for path, major, _ in detected)
         raise P2RankNotInstalledError(
-            f"Java {major} is installed, but P2Rank requires Java 17 or later."
+            f"Only older Java runtimes were found: {versions}. P2Rank requires Java 17 or later. "
+            "Install Microsoft OpenJDK 17+ or set JAVA_HOME to that runtime, then restart BioToolsKit Dock."
         )
-    return major, output.strip()
+    detail = "; ".join(failures[-2:])
+    raise P2RankNotInstalledError(
+        "Could not determine a usable Java version. " + detail
+    )
+
+
+def _java_info() -> tuple[int, str]:
+    """Return the selected Java major version and version output."""
+    _, major, output = _java_runtime()
+    return major, output
 
 
 def _installed_root(directory: Path | None = None) -> Path:
@@ -148,9 +195,7 @@ def _p2rank_java_command(root: Path, arguments: list[str]) -> list[str]:
     Windows Java uses semicolons between classpath entries; POSIX Java uses colons.
     """
     _p2rank_runtime_layout(root)
-    java = shutil.which("java")
-    if not java:
-        raise P2RankNotInstalledError("Java 17 or later was not found on PATH.")
+    java, _, _ = _java_runtime()
     jar = root / "bin" / "p2rank.jar"
     lib_wildcard = root / "bin" / "lib" / "*"
     separator = ";" if os.name == "nt" else ":"
@@ -267,8 +312,15 @@ def install_p2rank(
         else default_p2rank_directory()
     )
     if (destination / "prank").is_file() and not force:
-        check_p2rank(destination)
-        return P2RankInstallResult(destination, P2RANK_VERSION, "", False)
+        try:
+            check_p2rank(destination)
+        except P2RankNotInstalledError:
+            # Repair older/incomplete managed installations automatically.
+            # The new archive is validated in staging before replacing the old
+            # directory, and the existing backup/rollback logic remains active.
+            pass
+        else:
+            return P2RankInstallResult(destination, P2RANK_VERSION, "", False)
 
     asset = _release_asset(timeout_seconds)
     destination.parent.mkdir(parents=True, exist_ok=True)
