@@ -187,7 +187,7 @@ try {
     Write-Host "Installing BioToolsKit Dock, chemistry dependencies and AutoDock Vina..."
     Push-Location $destination
     try {
-        $commandLine = 'call setup_windows.bat && call .venv\Scripts\activate.bat && biotoolskit-dock --version && biotoolskit-dock check --chemistry'
+        $commandLine = 'call setup_windows.bat && call .venv\Scripts\activate.bat && biotoolskit-dock --version && biotoolskit-dock check --chemistry --structure --pocket'
         & $env:ComSpec /d /c $commandLine
         if ($LASTEXITCODE -ne 0) {
             throw "BioToolsKit Dock setup or verification failed with exit code $LASTEXITCODE."
