@@ -5,6 +5,11 @@ $archivePath = Join-Path $env:TEMP "biotoolskit-dock-main-update.zip"
 $extractPath = Join-Path $env:TEMP ("biotoolskit-dock-update-" + [Guid]::NewGuid().ToString("N"))
 $sourceUrl = "https://codeload.github.com/BioToolsKit/biotoolskit-dock/zip/refs/heads/main"
 
+if (-not (Test-Path -LiteralPath (Join-Path $repositoryRoot "pyproject.toml") -PathType Leaf) -or
+    -not (Test-Path -LiteralPath (Join-Path $repositoryRoot "setup_windows.bat") -PathType Leaf)) {
+    throw "This folder is not an existing BioToolsKit Dock installation: $repositoryRoot. Do not run the update script from Downloads or your user home folder. Run install_windows.ps1 for a first-time installation, or run update_windows.bat from the existing Dock installation folder."
+}
+
 try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     Write-Host "Downloading the latest BioToolsKit Dock source..."
