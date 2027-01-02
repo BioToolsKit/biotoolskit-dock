@@ -77,18 +77,18 @@ def test_p2rank_install_requires_java_before_downloading(tmp_path: Path):
 
 
 def _make_fake_p2rank_runtime(root: Path) -> None:
-    (root / "prank").write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+    (root / "prank").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     (root / "bin").mkdir(parents=True, exist_ok=True)
     (root / "bin" / "p2rank.jar").write_bytes(b"fake-jar")
     lib = root / "bin" / "lib"
     lib.mkdir(parents=True, exist_ok=True)
     (lib / "dependency.jar").write_bytes(b"fake-dependency")
-    (root / ".biotoolskit-p2rank-version").write_text("2.5.1\\n", encoding="utf-8")
+    (root / ".biotoolskit-p2rank-version").write_text("2.5.1\n", encoding="utf-8")
 
 
 def test_installed_p2rank_requires_complete_bundle_java_and_successful_startup(tmp_path: Path):
     _make_fake_p2rank_runtime(tmp_path)
-    smoke = subprocess.CompletedProcess(["java"], 0, "P2Rank 2.5.1\\n", "")
+    smoke = subprocess.CompletedProcess(["java"], 0, "P2Rank 2.5.1\n", "")
     with (
         patch("biotoolskit_runner.p2rank._java_info", return_value=(21, "java version 21")),
         patch("biotoolskit_runner.p2rank._run_p2rank", return_value=smoke) as run,
@@ -101,8 +101,8 @@ def test_installed_p2rank_requires_complete_bundle_java_and_successful_startup(t
 
 
 def test_p2rank_check_rejects_bundle_missing_application_jar(tmp_path: Path):
-    (tmp_path / "prank").write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
-    (tmp_path / ".biotoolskit-p2rank-version").write_text("2.5.1\\n", encoding="utf-8")
+    (tmp_path / "prank").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    (tmp_path / ".biotoolskit-p2rank-version").write_text("2.5.1\n", encoding="utf-8")
     with patch("biotoolskit_runner.p2rank._java_info", return_value=(21, "java version 21")):
         with pytest.raises(p2rank.P2RankNotInstalledError, match="p2rank.jar"):
             p2rank.check_p2rank(tmp_path)
