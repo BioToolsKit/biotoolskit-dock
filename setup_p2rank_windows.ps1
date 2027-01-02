@@ -4,6 +4,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+if (-not (Test-Path -LiteralPath $ProjectRoot -PathType Container)) {
+    throw "Dock project folder was not found: $ProjectRoot. Run the first-time Windows installer and wait for it to finish before installing P2Rank."
+}
 $ProjectRoot = (Resolve-Path -LiteralPath $ProjectRoot).Path
 
 function Refresh-ProcessPath {
