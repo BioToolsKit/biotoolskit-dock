@@ -41,7 +41,7 @@ echo Installing the official AutoDock Vina Windows executable...
 biotoolskit-dock install-vina
 if errorlevel 1 exit /b 1
 
-echo Installing optional structure-repair and ligand-state tools...
+echo Installing structure-repair and ligand-state tools...
 call setup_structure_preparation.bat
 if errorlevel 1 (
     echo ERROR: PDBFixer/OpenMM/MolScrub installation failed.
@@ -49,8 +49,15 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo Verifying BioToolsKit, RDKit, Meeko, Vina and structure-preparation tools...
-biotoolskit-dock check --chemistry --structure
+echo Installing P2Rank 2.5.1 for pocket prediction...
+biotoolskit-dock install-p2rank --timeout 300
+if errorlevel 1 (
+    echo ERROR: P2Rank could not be installed or its Java runtime did not pass verification.
+    exit /b 1
+)
+
+echo Verifying BioToolsKit, RDKit, Meeko, Vina, structure tools and P2Rank...
+biotoolskit-dock check --chemistry --structure --pocket
 if errorlevel 1 exit /b 1
 
 echo.
