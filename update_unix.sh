@@ -29,18 +29,20 @@ SOURCE_DIR="$(find "$TMP_DIR/source" -mindepth 1 -maxdepth 1 -type d -print -qui
 cp -a "$SOURCE_DIR/." "$PROJECT_DIR/"
 
 # Reuse the existing Conda installation; do not install another Miniforge.
+EXISTING_CONDA_EXE="${CONDA_EXE:-}"
 CONDA_EXE=""
 for candidate in \
+  "$EXISTING_CONDA_EXE" \
   "$HOME/miniforge3/bin/conda" \
   "$HOME/miniconda3/bin/conda" \
   "$HOME/anaconda3/bin/conda"; do
-  if [[ -x "$candidate" ]]; then
+  if [[ -n "$candidate" && -x "$candidate" ]]; then
     CONDA_EXE="$candidate"
     break
   fi
 done
 if [[ -z "$CONDA_EXE" ]]; then
-  CONDA_EXE="$(command -v conda || true)"
+  CONDA_EXE="$(type -P conda || true)"
 fi
 [[ -n "$CONDA_EXE" && -x "$CONDA_EXE" ]] \
   || die "Conda was not found. Activate or repair your existing Conda installation, then rerun this updater."
