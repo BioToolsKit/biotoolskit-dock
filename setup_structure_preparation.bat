@@ -25,6 +25,13 @@ if errorlevel 1 exit /b 1
 "%TOOLS_ENV%\Scripts\python.exe" -m pip install -e "%~dp0[chemistry,structure-preparation]"
 if errorlevel 1 exit /b 1
 
+echo Verifying structure-worker package metadata and imports...
+"%TOOLS_ENV%\Scripts\python.exe" -c "import importlib.metadata as m; [print(n + ': ' + m.version(n)) for n in ('pdbfixer','openmm','molscrub','rdkit','gemmi')]; import biotoolskit_runner.structure_worker,openmm,pdbfixer,molscrub,rdkit,gemmi"
+if errorlevel 1 (
+    echo ERROR: One or more PDBFixer/OpenMM/MolScrub worker packages could not be imported.
+    exit /b 1
+)
+
 echo Registering the isolated worker interpreter...
 "%TOOLS_ENV%\Scripts\python.exe" -c "import json,os,pathlib,sys; p=pathlib.Path(os.environ['LOCALAPPDATA'])/'BioToolsKit'/'Dock'/'structure-tools.json'; p.parent.mkdir(parents=True,exist_ok=True); p.write_text(json.dumps({'python_executable':str(pathlib.Path(sys.executable).resolve())},indent=2),encoding='utf-8')"
 if errorlevel 1 exit /b 1
