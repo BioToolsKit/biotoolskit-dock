@@ -346,8 +346,7 @@ def install_p2rank(
 
         # Prove the archive can load its main class before replacing a working installation.
         smoke_test = _run_p2rank(extracted_root, ["-v"], timeout_seconds=45)
-        smoke_output = "
-".join(part for part in (smoke_test.stdout, smoke_test.stderr) if part).strip()
+        smoke_output = "\n".join(part for part in (smoke_test.stdout, smoke_test.stderr) if part).strip()
         if smoke_test.returncode != 0 or "P2Rank" not in smoke_output:
             raise ValueError(
                 "The downloaded P2Rank bundle failed its Java startup check. "
