@@ -14,23 +14,62 @@ function Test-Python311 {
 }
 
 function Get-JavaMajorVersion {
-    $java = Get-Command "java.exe" -ErrorAction SilentlyContinue
-    if (-not $java) {
-        return 0
+    $javaCandidates = @()
+    $javaCommand = Get-Command "java.exe" -ErrorAction SilentlyContinue
+    if ($javaCommand) {
+        $javaCandidates += $javaCommand.Source
     }
 
-    $output = (& $java.Source -version 2>&1 | Out-String)
-    $javaExitCode = $LASTEXITCODE
-    if ($javaExitCode -ne 0) {
-        return 0
+    # Winget can install Microsoft OpenJDK without updating the PATH of the
+    # PowerShell process that launched it. Search its standard install roots
+    # as well, and prefer a Java 17+ runtime over an older PATH entry.
+    $javaRoots = @()
+    if ($env:ProgramFiles) {
+        $javaRoots += (Join-Path $env:ProgramFiles "Microsoft")
+    }
+    if ($env:LOCALAPPDATA) {
+        $javaRoots += (Join-Path $env:LOCALAPPDATA "Programs\Microsoft")
+    }
+    foreach ($root in $javaRoots) {
+        if (Test-Path -LiteralPath $root -PathType Container) {
+            $javaCandidates += Get-ChildItem -LiteralPath $root -Directory -Filter "jdk-17*" -ErrorAction SilentlyContinue |
+                Sort-Object Name -Descending |
+                ForEach-Object { Join-Path $_.FullName "bin\java.exe" }
+        }
     }
 
-    $match = [regex]::Match($output, '(?im)(?:version\s+"|openjdk\s+)(\d+)')
-    if (-not $match.Success) {
-        return 0
+    $javaCandidates = @($javaCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -Unique)
+    $bestMajor = 0
+    foreach ($javaPath in $javaCandidates) {
+        $stdoutPath = Join-Path $env:TEMP ("biotoolskit-java-out-" + [Guid]::NewGuid().ToString("N") + ".txt")
+        $stderrPath = Join-Path $env:TEMP ("biotoolskit-java-err-" + [Guid]::NewGuid().ToString("N") + ".txt")
+        try {
+            # java -version writes to stderr. Start-Process redirects the native
+            # stream to a file, avoiding Windows PowerShell 5's NativeCommandError
+            # behaviour when $ErrorActionPreference is Stop.
+            $process = Start-Process -FilePath $javaPath -ArgumentList "-version" -NoNewWindow -Wait -PassThru -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
+            $output = ""
+            if (Test-Path -LiteralPath $stderrPath) {
+                $output += Get-Content -LiteralPath $stderrPath -Raw
+            }
+            if (Test-Path -LiteralPath $stdoutPath) {
+                $output += Get-Content -LiteralPath $stdoutPath -Raw
+            }
+            $match = [regex]::Match($output, '(?im)(?:version\s+"|openjdk\s+)(\d+)')
+            if ($process.ExitCode -eq 0 -and $match.Success) {
+                $major = [int]$match.Groups[1].Value
+                if ($major -gt $bestMajor) {
+                    $bestMajor = $major
+                    $script:BioToolsKitJavaPath = $javaPath
+                }
+            }
+        }
+        finally {
+            Remove-Item -LiteralPath $stdoutPath, $stderrPath -Force -ErrorAction SilentlyContinue
+        }
     }
 
-    return [int]$match.Groups[1].Value
+    return $bestMajor
 }
 
 
@@ -93,6 +132,11 @@ if ($javaMajor -lt 17) {
 if ($javaMajor -lt 17) {
     throw "Java 17 or later was not detected after installation. Open a new terminal, confirm java -version, and rerun this installer."
 }
+    if ($script:BioToolsKitJavaPath) {
+        $javaBin = Split-Path -Parent $script:BioToolsKitJavaPath
+        $env:JAVA_HOME = Split-Path -Parent $javaBin
+        $env:Path = "$javaBin;$env:Path"
+    }
 Write-Host "Java runtime: Java $javaMajor (P2Rank prerequisite ready)." -ForegroundColor Green
 $javaCommand = Get-Command "java.exe" -ErrorAction Stop
 $javaVersionOutput = (& $javaCommand.Source -version 2>&1 | Out-String).Trim()
